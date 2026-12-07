@@ -28,13 +28,15 @@ Choose the mode from the tools actually available, not the agent's model name:
   question round or visual is ready. A timeout means wait again, not end the interview.
 
 Throughout this skill, **return to listening** means the appropriate action above. Finish is
-not a stopping point: keep listening through the document review. In wait mode, stop only
-after the user confirms the document and development is complete, the user explicitly
-pauses/stops the review, or a tool failure prevents continuing. In Monitor mode, leave the
-Monitor running after Finish for the same reason; stop it when the review or development
-ends. If you must stop, say that the listener is inactive and that browser submissions will
-be queued until resume; never claim you are still listening. On resume, drain `pending` as
-Resume step 3 describes before waiting for new events.
+not a stopping point: keep listening through the document review. **The only workflow action
+that ends the review listener is the document page's `start-development` send** — the
+**确认文档并开始执行** button. Every other send, including each `doc-comments` round, and
+every wait timeout, returns to listening. An empty annotation list, a refreshed document, or
+silence is not a signal to stop. Do not end the turn, the `wait` loop, or the Monitor until
+`start-development` has been handled and development is complete. Only a direct request from
+the user to abort the session, or a harness/tool failure, may stop it earlier; if that
+happens, say the listener is inactive and that browser submissions will queue until resume.
+On resume, drain `pending` as Resume step 3 describes before waiting for new events.
 
 **You change `state.json` only through `patch`** (next section), never with a file-write or
 edit tool. A whole-file write puts the entire state into this conversation on every turn, and
@@ -452,8 +454,10 @@ On a `finish` action, or when the user says finish in the terminal:
    Monitor/`serve` process running; do not TaskStop it at Finish. In Wait mode, return to
    the foreground `wait` loop immediately, using the finish send's seq as `--after`; do not
    end the turn or the listener. The page must keep showing that an agent is listening.
-   Stop the listener/server only after `start-development` has been handled and development
-   is complete, or when the user explicitly says the review is over or asks to close it.
+   Do not stop the listener after a review round, an empty annotation list, or a wait
+   timeout. Stop it only after `start-development` has been handled and development is
+   complete; a direct request to abort the session, or a tool failure, is the only other
+   way out.
 5. Print one line with the doc path (and the visual's), say the document is open for review
    at `/doc`, then **return to listening — not End**. If you must stop, say submissions will
    queue and `/ask review` resumes them.
@@ -532,8 +536,10 @@ or its harness ended the turn before the review was done:
 
 Implementation starts only when the page sends
 `{ "type": "start-development", "doc": … }` — the **确认文档并开始执行** button — or when
-the user explicitly asks for it in the terminal. An empty annotation round, a finished
-review, or silence is not a trigger; `doc-comments` never starts coding.
+the user explicitly asks for it in the terminal. This is the only action that ends the review listening: every annotation round and every
+wait timeout returns to listening; only this send lets you stop and implement. An empty
+annotation round, a finished review, or silence is not a trigger; `doc-comments` never
+starts coding.
 
 On a `start-development` send:
 

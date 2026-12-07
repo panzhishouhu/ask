@@ -53,8 +53,9 @@ Three rules keep the phases apart:
   disabled until a revised document version is loaded, so the user always reviews the
   changes before approving.
 - **Only an explicit confirmation starts development.** The page's **确认文档并开始执行**
-  button sends `start-development`; an explicit request in the terminal works too. Silence,
-  an empty annotation round, or a finished-looking document does not.
+  button sends `start-development`; an explicit request in the terminal works too. It is also
+  the only action that ends the review listener: every annotation round returns to waiting.
+  Silence, an empty annotation round, or a finished-looking document does not.
 
 The design doc is the source of truth after confirmation. The agent implements the scope it
 names, runs the project's tests, and reports what changed.
@@ -179,9 +180,11 @@ revised document version is loaded; refresh, review the changes, and add another
 confirm.
 
 The agent stays in the listening loop through the review, so submitting annotations does not
-need a manual resume. If it was stopped, crashed, or its turn ended early, the actions
-queue: run `/ask review` to pick the finished session back up, replay the queued actions,
-revise the document, and keep the page server up.
+need a manual resume. Only the page's **确认文档并开始执行** action ends that loop; every
+annotation round, page refresh, empty annotation list, and wait timeout keeps the agent
+listening. If it was stopped, crashed, or its turn ended early, the actions queue: run
+`/ask review` to pick the finished session back up, replay the queued actions, revise the
+document, and keep the page server up.
 
 ### Confirm and start development
 
@@ -192,9 +195,10 @@ page sends:
 { "actions": [{ "type": "start-development", "doc": "docs/<topic>-design.md" }] }
 ```
 
-Only then does the agent implement the confirmed document. After the click the button reads
-**已提交执行指令**, and adding or submitting annotations is closed. If the agent was stopped,
-the action queues and the next `/ask review` replays it.
+Only then does the agent implement the confirmed document, and this is the only signal that
+ends the review listener. After the click the button reads **已提交执行指令**, and adding or
+submitting annotations is closed. If the agent was stopped, the action queues and the next
+`/ask review` replays it.
 
 ### Resume and queue status
 
