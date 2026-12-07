@@ -1,6 +1,6 @@
 ---
 name: ask
-description: Run a grilling interview on a local browser page instead of the terminal. Every question is laid out with its recommendation, answerable in any order, with a per-question discussion thread and one "Send to Agent" button. Use when the user says "ask: <topic>", invokes /ask with a topic, says "/ask resume", or says "/ask review".
+description: Run a grilling interview on a local browser page, then review the generated development plan with text annotations and confirm before implementation. Questions arrive as cards with recommendations, answerable in any order, with discussion threads and one "Send to Agent" button. Finish writes the plan and keeps listening; /doc supports annotation rounds, and development starts only when the page's confirm button sends start-development. Use when the user says "ask: <topic>", invokes /ask with a topic, says "/ask resume", or says "/ask review".
 ---
 
 # ask
