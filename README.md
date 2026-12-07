@@ -37,9 +37,9 @@ notice is retained in [LICENSE](LICENSE), and the original design history is kep
 /ask <topic>
   │
   ├─ 1. Interview   questions, recommendations, threads, Visualize
-  ├─ 2. Finish      writes docs/<slug>-design.md and keeps the page server up
+  ├─ 2. Finish      writes docs/<slug>-design.md; page server and listener stay up
   ├─ 3. Review      /doc → select text → annotate → submit
-  │                 AI revises the doc only
+  │                 AI revises the doc only and keeps listening
   │                 reload the new version, review again (repeat as needed)
   └─ 4. Confirm     click 确认文档并开始执行
                     → start-development action → AI implements the approved doc
@@ -156,8 +156,8 @@ next to the design doc as `docs/<topic>-visual.html`.
 
 **Finish grill** sends at once (after an inline confirm), including the same pending items
 as Send. The agent writes the design doc to the path shown in the header (default
-`docs/<topic>-design.md` in your project) and ends the interview, but **keeps the page
-server running** so the document can be reviewed at `/doc`.
+`docs/<topic>-design.md` in your project) and keeps **the page server and the listening
+loop running** so the document can be reviewed at `/doc`.
 
 ### Review the document
 
@@ -178,9 +178,10 @@ The **确认文档并开始执行** button locks after an annotation round and s
 revised document version is loaded; refresh, review the changes, and add another round or
 confirm.
 
-If no agent is listening, annotations queue. Run `/ask review` to pick the finished session
-back up; the agent replays the queued actions, revises the document, and keeps the page
-server up.
+The agent stays in the listening loop through the review, so submitting annotations does not
+need a manual resume. If it was stopped, crashed, or its turn ended early, the actions
+queue: run `/ask review` to pick the finished session back up, replay the queued actions,
+revise the document, and keep the page server up.
 
 ### Confirm and start development
 
@@ -192,8 +193,8 @@ page sends:
 ```
 
 Only then does the agent implement the confirmed document. After the click the button reads
-**已提交执行指令**, and adding or submitting annotations is closed. If the agent is not
-listening, the action queues and the next `/ask review` replays it.
+**已提交执行指令**, and adding or submitting annotations is closed. If the agent was stopped,
+the action queues and the next `/ask review` replays it.
 
 ### Resume and queue status
 

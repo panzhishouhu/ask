@@ -27,12 +27,14 @@ Choose the mode from the tools actually available, not the agent's model name:
   process with the harness's polling tool. Do not send a final response merely because a
   question round or visual is ready. A timeout means wait again, not end the interview.
 
-Throughout this skill, **return to listening** means the appropriate action above. In wait
-mode stop only after Finish and any final visual export are complete, the user explicitly
-pauses/stops the interview, or a tool failure prevents continuing. If you must stop, say that
-the listener is inactive and that browser submissions will be queued until resume; never
-claim you are still listening. On resume, drain `pending` as Resume step 3 describes before
-waiting for new events.
+Throughout this skill, **return to listening** means the appropriate action above. Finish is
+not a stopping point: keep listening through the document review. In wait mode, stop only
+after the user confirms the document and development is complete, the user explicitly
+pauses/stops the review, or a tool failure prevents continuing. In Monitor mode, leave the
+Monitor running after Finish for the same reason; stop it when the review or development
+ends. If you must stop, say that the listener is inactive and that browser submissions will
+be queued until resume; never claim you are still listening. On resume, drain `pending` as
+Resume step 3 describes before waiting for new events.
 
 **You change `state.json` only through `patch`** (next section), never with a file-write or
 edit tool. A whole-file write puts the entire state into this conversation on every turn, and
@@ -445,21 +447,25 @@ On a `finish` action, or when the user says finish in the terminal:
    `finish` action's `subagent` under [Subagent or inline](#subagent-or-inline): if no draw
    is in flight and inline drawing is selected, draw before step 2 and export it in the same patch. An in-flight
    draw must land first; queue any further reconciliation under those same rules.
-4. Keep the page server alive: the finished document is reviewed in the browser at `/doc`.
-   In Monitor mode the `serve` process is the Monitor — leave it running so the page stays
-   reachable and later `doc-comments` events reach you; do not TaskStop it at Finish. In
-   Wait mode, end the `wait` block but leave the detached server running. Stop the server
-   only when the user says the document review is done or asks to close it.
-5. Print one line with the doc path (and the visual's), and say the document is open for
-   review at `/doc` while the page server stays up. If the user stops you before the review
-   is done, annotations queue and `/ask review` resumes them. End.
+4. Keep the page server and the listener alive. The finished document is reviewed in the
+   browser at `/doc`, and review actions arrive as sends. In Monitor mode, leave the
+   Monitor/`serve` process running; do not TaskStop it at Finish. In Wait mode, return to
+   the foreground `wait` loop immediately, using the finish send's seq as `--after`; do not
+   end the turn or the listener. The page must keep showing that an agent is listening.
+   Stop the listener/server only after `start-development` has been handled and development
+   is complete, or when the user explicitly says the review is over or asks to close it.
+5. Print one line with the doc path (and the visual's), say the document is open for review
+   at `/doc`, then **return to listening — not End**. If you must stop, say submissions will
+   queue and `/ask review` resumes them.
 
 ## Document review after Finish
 
 Finish writes the document; the user reviews it in the browser. The page's **打开设计文档**
 button (shown once the file exists) and `/doc` render the markdown itself — headings, lists,
 tables and fenced code — and the user can select text and attach annotations. This is a
-post-finish workflow: it never reopens a question.
+post-finish workflow: it never reopens a question. Stay in the listening loop: writing the
+document is not the end of the turn. The next `doc-comments` or `start-development` send
+wakes you, and a review patch returns you to listening again.
 
 Submitting annotations sends one action:
 
@@ -491,7 +497,9 @@ On a send containing `doc-comments`:
 4. Save the file — write it even when the comments needed no textual change, so the
    viewer's freshness check unlocks the next review round and offers the new version. No
    patch is needed for the document itself. Do not rewrite `finished`, and do not
-   regenerate the whole document unless the comments ask for it.
+   regenerate the whole document unless the comments ask for it. Then return to listening;
+   do not end the turn after a review patch — the user refreshes, reviews, and may submit
+   another round.
 5. This is review work, not implementation. Never start coding because a `doc-comments`
    send arrived, because the annotation list is now empty, or because the document looks
    final. Development starts only from `start-development` (see
@@ -502,8 +510,9 @@ On a send containing `doc-comments`:
 
 ## Review (`/ask review`)
 
-A finished session keeps its document open for review. `/ask review` picks that session up
-after Finish — especially in Wait mode, where the agent has stopped listening:
+A finished session keeps its document open for review. A correctly listening agent handles
+review actions live; `/ask review` is the fallback for when the agent was stopped, crashed,
+or its harness ended the turn before the review was done:
 
 1. Run `node $SKILL/server.mjs sessions --all` (newest first). Pick the most recent finished
    session whose `doc` exists on disk; if several could be meant, list them (topic, created,
@@ -528,7 +537,8 @@ review, or silence is not a trigger; `doc-comments` never starts coding.
 
 On a `start-development` send:
 
-1. Handle the send normally (working patch, then the closing patch).
+1. Handle the send normally (working patch, then the closing patch). The review phase is
+   over: do not return to listening, and stop the Monitor if one is running.
 2. Read the confirmed document. It is the source of truth for scope; do not reopen questions
    or re-litigate decisions.
 3. Implement the change in the project: the code, tests, and docs the document names. Run
