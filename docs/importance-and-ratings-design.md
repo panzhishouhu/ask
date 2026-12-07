@@ -1,6 +1,6 @@
 # Question importance levels and option ratings
 
-grill-with-ui gains two features. First, every question carries an **importance level**:
+ask gains two features. First, every question carries an **importance level**:
 Skim, Check, Decide carefully, or Your call, with a one-line reason. The level tells you how
 much attention the question deserves. Second, every option on a question is rated on four
 **axes**: user experience, technical correctness, risk, and cost. The ratings show as
@@ -286,7 +286,7 @@ on 2026-10-18.
 
 ### Local preview of the merges
 
-The live checkout `~/Projects/grill-with-ui` is on the local branch **`preview/contrib-prs`**.
+The live checkout `~/Projects/ask` is on the local branch **`preview/contrib-prs`**.
 It is main (`c8f699d`) with #31 → #8 (head `5240431`) → #26 → #25 merged in that order; #25's
 merge commit is `b1dd4c8`. Nothing has been pushed, merged, or posted on GitHub.
 
@@ -336,7 +336,7 @@ merge commit is `b1dd4c8`. Nothing has been pushed, merged, or posted on GitHub.
 ### Community wayfinder UIs (checked on GitHub for #7)
 
 - `cachemoney/wayfinder-ui`: by the commenter on #7. Wayfinder decisions as an interactive
-  dependency graph, clearly modelled on grill-with-ui. Last push 09-23, 0 stars.
+  dependency graph, clearly modelled on ask. Last push 09-23, 0 stars.
 - `intelligentrascal/skills`: browser-UI versions of grill-me, grill-with-docs and wayfinder.
   Last push 10-07, 0 stars.
 - `hsyam/matt-skills-ui`: a web board over Pocock's skills' output. Last push 10-07, 5 stars.
@@ -387,7 +387,7 @@ No question was deferred. Items left out of the next version, and what would bri
 2. Request changes on **#26** and **#25** with the lists in Verified facts. If there is no
    update in a week, finish them ourselves.
 3. Post the closing replies, drafted below.
-4. After the real merges, switch `~/Projects/grill-with-ui` back to `main` and pull. The local
+4. After the real merges, switch `~/Projects/ask` back to `main` and pull. The local
    branches `pr-31`, `pr-8`, `pr-26`, `pr-25` and `preview/contrib-prs` can then be deleted.
    An old stash, `stash@{0}` (wait-mode docs), is redundant; leave it or drop it deliberately.
 
@@ -397,7 +397,7 @@ No question was deferred. Items left out of the next version, and what would bri
   adds a system / light / dark toggle and remembers your choice. Closing this as a duplicate so
   the discussion stays in one place; feel free to comment there."
 - **#7**: "Thanks for the idea, and for the thread. A wayfinder counterpart is a separate skill,
-  so I'm going to keep grill-with-ui focused on grilling and close this as not planned. If you
+  so I'm going to keep ask focused on grilling and close this as not planned. If you
   want one now, a few community projects already exist: cachemoney/wayfinder-ui,
   intelligentrascal/skills (wayfinder-ui), and hsyam/matt-skills-ui."
 - **#32**: "Thanks for the report, and sorry for the slow reply. I couldn't reproduce this on

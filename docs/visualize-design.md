@@ -6,7 +6,7 @@ or flow diagram otherwise. Clicking it flips the area under the header to a visu
 that shows the artifact with its own feedback thread beside it. Ordinary decisions mark an
 affected visual out of date; redraws happen on explicit requests and at final reconciliation.
 Grilled on
-the grill-with-ui page itself on 2026-09-06 (8 questions, 2 of them durable), all
+the ask page itself on 2026-09-06 (8 questions, 2 of them durable), all
 recommendations accepted.
 
 ## Terms

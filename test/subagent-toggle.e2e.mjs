@@ -1,7 +1,7 @@
 // Focused real-server contract test. Agent patches below model the documented draw
 // lifecycle; this does not invoke an LLM or test a model's instruction-following.
 // PLAYWRIGHT_PKG=/path/to/@playwright/test/index.mjs node test/subagent-toggle.e2e.mjs
-// Optional GRILL_EVIDENCE_DIR saves screenshots and the actual persisted sends.
+// Optional ASK_EVIDENCE_DIR saves screenshots and the actual persisted sends.
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -12,8 +12,8 @@ import { fileURLToPath } from "node:url";
 const { chromium } = await import(process.env.PLAYWRIGHT_PKG || "@playwright/test");
 const server = join(dirname(fileURLToPath(import.meta.url)), "..", "server.mjs");
 const scratch = mkdtempSync(join(tmpdir(), "grill-toggle-"));
-const env = { ...process.env, GRILL_HOME: join(scratch, "home") };
-const evidence = process.env.GRILL_EVIDENCE_DIR;
+const env = { ...process.env, ASK_HOME: join(scratch, "home") };
+const evidence = process.env.ASK_EVIDENCE_DIR;
 if (evidence) mkdirSync(evidence, { recursive: true });
 const cli = (args, input) => execFileSync(process.execPath, [server, ...args], { env, cwd: scratch, encoding: "utf8", input });
 const browser = await chromium.launch();

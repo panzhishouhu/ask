@@ -7,7 +7,7 @@
 //     node design/record-demo.mjs [out.gif]
 //
 // Needs Playwright with Chromium (as test/page.e2e.mjs does) and ffmpeg on PATH. The session
-// lives in a temp GRILL_HOME; nothing outside the output file is touched. The "agent" here is
+// lives in a temp ASK_HOME; nothing outside the output file is touched. The "agent" here is
 // this script writing state.json between beats, at the pace a real one answers.
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
@@ -185,7 +185,7 @@ const prototype = (copyInList) => `<!doctype html>
 // ---- session + server ----
 const home = mkdtempSync(join(tmpdir(), "grill-demo-home-"));
 const proj = mkdtempSync(join(tmpdir(), "grill-demo-proj-"));
-const env = { ...process.env, GRILL_HOME: home };
+const env = { ...process.env, ASK_HOME: home };
 const SERVER = join(repo, "server.mjs");
 const { session } = JSON.parse(execFileSync(process.execPath, [SERVER, "new", "--topic", "demo", "--doc", "docs/demo.md"],
   { encoding: "utf8", env, cwd: proj }));

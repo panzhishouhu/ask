@@ -1,6 +1,6 @@
 // Regression: answering a new round acknowledges the send without redrawing an existing visual.
 // PLAYWRIGHT_PKG=/path/to/@playwright/test/index.mjs node test/manual-visual.e2e.mjs
-// Optional GRILL_EVIDENCE_DIR saves sandbox screenshots and the actual persisted sends.
+// Optional ASK_EVIDENCE_DIR saves sandbox screenshots and the actual persisted sends.
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -9,10 +9,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_PKG || "@playwright/test");
-const evidence = process.env.GRILL_EVIDENCE_DIR;
+const evidence = process.env.ASK_EVIDENCE_DIR;
 if (evidence) mkdirSync(evidence, { recursive: true });
 const server = join(dirname(fileURLToPath(import.meta.url)), "..", "server.mjs");
-const env = { ...process.env, GRILL_HOME: mkdtempSync(join(tmpdir(), "grill-manual-visual-")) };
+const env = { ...process.env, ASK_HOME: mkdtempSync(join(tmpdir(), "grill-manual-visual-")) };
 const { session } = JSON.parse(execFileSync(process.execPath, [server, "new", "--topic", "Manual visuals"], { env, encoding: "utf8" }));
 const stateFile = join(session, "state.json");
 const state = JSON.parse(readFileSync(stateFile, "utf8"));

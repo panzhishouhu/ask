@@ -1,4 +1,4 @@
-// Minimal markdown renderer for grill-with-ui (issue #9).
+// Minimal markdown renderer for ask (issue #9).
 // Zero dependencies, no build step. Escape first, then add safe tags.
 // This module is the testable seam. page.html inlines the same function.
 export function esc(s) {

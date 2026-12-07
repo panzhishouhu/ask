@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// grill-with-ui server. Plain Node, no dependencies, no build step.
+// ask server. Plain Node, no dependencies, no build step.
 //
-//   new      --topic T [--intent I] [--doc P]         create a session folder under GRILL_HOME, print {session,key,project,id,doc,intent}
+//   new      --topic T [--intent I] [--doc P]         create a session folder under ASK_HOME, print {session,key,project,id,doc,intent}
 //   serve    --session DIR [--port N] [--host ADDR | --lan] [--open | --open-command P] [--detach]
 //                                                   serve the page; append each Send to events.jsonl AND print the same
 //                                                   line to stdout (this process is the agent's Monitor command).
@@ -31,16 +31,35 @@ import os from "node:os";
 import tty from "node:tty";
 import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { renderDoc, docTitle } from "./markdown-doc.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = path.dirname(SELF);
-const HOME = process.env.GRILL_HOME || path.join(os.homedir(), ".grill-with-ui");
+const HOME = process.env.ASK_HOME || path.join(os.homedir(), ".ask");
 // ui.json is global, not per session: the theme must survive a new grill on a new port.
 const THEMES = ["system", "light", "dark"];
 const uiFile = path.join(HOME, "ui.json");
 const readTheme = () => {
   try { const t = JSON.parse(fs.readFileSync(uiFile, "utf8")).theme; return THEMES.includes(t) ? t : "system"; } catch { return "system"; }
 };
+
+const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// /doc answers 404 with this page when Finish has not written the document yet.
+function missingDocPage(docPath) {
+  return `<!doctype html><html lang="zh-CN" data-theme="${escHtml(readTheme())}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>设计文档尚未生成</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7f4ee,#16130f);--panel:light-dark(#fff,#1e1a15);--ink:light-dark(#1f1c18,#ece7dd);--ink2:light-dark(#625b51,#b3aa9c);--rule:light-dark(#e6e0d4,#322c24);--accent:light-dark(#9a3a26,#d9d1c3);--on-fill:light-dark(#fff,#16130f)}
+:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+main{max-width:620px;margin:24px;padding:36px 40px;background:var(--panel);border:1px solid var(--rule);border-radius:10px}
+h1{font-size:20px;margin:0 0 14px}p{line-height:1.75;color:var(--ink2);margin:.6em 0}code{font-family:"Cascadia Code",Consolas,monospace;font-size:13px;background:var(--bg);border:1px solid var(--rule);border-radius:4px;padding:1px 5px}
+a{display:inline-block;margin-top:18px;background:var(--accent);color:var(--on-fill);text-decoration:none;padding:8px 15px;border-radius:6px;font-size:14px;font-weight:600}
+</style></head><body><main><h1>设计文档尚未生成</h1>
+${docPath ? `<p>计划写入的文档：<code>${escHtml(docPath)}</code></p>` : "<p>本次会话尚未设置文档路径。</p>"}
+<p>完成访谈并点击 <b>Finish</b> 后，AI 会把详尽的开发设计文档写入磁盘；之后这个页面可以查阅文档并添加批注。</p>
+<a href="/">← 返回访谈</a></main></body></html>`;
+}
 
 function parseArgs(argv) {
   const o = { _: [] };
@@ -278,6 +297,7 @@ function cmdServe(o) {
   const serverFile = path.join(session, "server.json");
   const selfListening = stdoutIsRead();
   const page = path.join(HERE, "page.html");
+  const docPage = path.join(HERE, "doc.html");
   let seq = lastSeq(events);
   let lastGoodState = null;
   let selfHosts = [];
@@ -330,6 +350,20 @@ function cmdServe(o) {
     return o !== "null" && tokenOk(u.searchParams.get("t"));
   };
 
+  // The document is the one file this server exposes from the project tree:
+  // whatever `state.doc` names, resolved against `state.project` and refused
+  // when it escapes that root. It is read per request, so a fresh Finish or a
+  // doc edit shows up without restarting serve.
+  const docTarget = () => {
+    const st = readState(session);
+    if (!st || typeof st.doc !== "string" || !st.doc.trim()) return null;
+    const project = path.resolve(st.project || process.cwd());
+    const abs = path.resolve(project, st.doc);
+    const rel = path.relative(project, abs);
+    if (!rel || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) return null;
+    return { st, abs };
+  };
+
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, "http://x");
     const { pathname } = u;
@@ -353,6 +387,38 @@ function cmdServe(o) {
     }
     if (req.method === "GET" && pathname === "/listener") return json(res, 200, listenerOf(session, selfListening));
     if (req.method === "GET" && pathname === "/events") return send(res, 200, fs.existsSync(events) ? fs.readFileSync(events) : "", "application/x-ndjson");
+    // Post-finish document review: the design doc, its freshness, and its source.
+    if (req.method === "GET" && pathname === "/doc/meta") {
+      const d = docTarget();
+      let stat = null;
+      try { if (d && fs.statSync(d.abs).isFile()) stat = fs.statSync(d.abs); } catch { /* no doc yet */ }
+      return json(res, 200, { exists: !!stat, path: d ? d.st.doc : "", mtimeMs: stat ? stat.mtimeMs : null, size: stat ? stat.size : null });
+    }
+    if (req.method === "GET" && pathname === "/doc/raw") {
+      const d = docTarget();
+      try {
+        if (!d) throw new Error("no doc path");
+        return send(res, 200, fs.readFileSync(d.abs), "text/markdown; charset=utf-8");
+      } catch {
+        return send(res, 404, "no design document yet\n", "text/plain; charset=utf-8");
+      }
+    }
+    if (req.method === "GET" && pathname === "/doc") {
+      const d = docTarget();
+      let raw = null, stat = null;
+      try { if (d) { raw = fs.readFileSync(d.abs, "utf8"); stat = fs.statSync(d.abs); } } catch { /* no doc yet */ }
+      if (raw === null) return send(res, 404, missingDocPage(d && d.st.doc), "text/html; charset=utf-8");
+      const title = docTitle(raw, (d.st.topic || "Design document"));
+      const html = fs.readFileSync(docPage, "utf8")
+        .replace(/__DOC_THEME__/g, () => readTheme())
+        .replace(/__DOC_TITLE__/g, () => escHtml(title))
+        .replace(/__DOC_PATH__/g, () => escHtml(d.st.doc))
+        .replace(/__DOC_SESSION_JSON__/g, () => JSON.stringify(session))
+        .replace(/__DOC_PATH_JSON__/g, () => JSON.stringify(d.st.doc))
+        .replace(/__DOC_MTIME__/g, () => String(stat.mtimeMs))
+        .replace(/__DOC_HTML__/g, () => renderDoc(raw));
+      return send(res, 200, html, "text/html; charset=utf-8");
+    }
     if (req.method === "GET" && pathname === "/visual") {
       const visual = path.join(session, "visual.html"); // written only by the agent; shown by the page in a sandboxed iframe
       if (!fs.existsSync(visual)) return json(res, 404, { error: "no visual" });

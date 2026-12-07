@@ -1,4 +1,4 @@
-# grill-with-ui — design (decided 2026-09-06)
+# ask — design (decided 2026-09-06)
 
 A grilling interview whose questions live on a local browser page instead of the terminal:
 every question visible, each with its recommendation, answerable individually, with a
@@ -89,7 +89,7 @@ keeps one Claude session behind it so nothing is ever out of context.
   requires Node, so every adopter has it.
 - **Self-contained skill** (Q12): its own interview prompt (the frontier-per-round form of
   grilling, matching Q3) plus the page protocol. `grilling` and `grill-me` stay untouched as
-  the terminal fallback. Developed in its own repo (`~/Projects/grill-with-ui`), symlinked
+  the terminal fallback. Developed in its own repo (`~/Projects/ask`), symlinked
   into `~/.claude/skills/`, publishable later via skills.sh and as a Claude Code plugin.
 - **Wait mode in v1** (Q13): agents without a persistent Monitor use the
   [wait-mode protocol](../SKILL.md#wait-mode-agents-without-a-monitor-tool).

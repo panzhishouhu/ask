@@ -1,7 +1,7 @@
 // The page tells the user when no agent is listening (sends then only queue) and clears it when
 // one returns. Real `serve --detach` (whose output nobody reads) plus a real `wait`.
 // PLAYWRIGHT_PKG=/path/to/@playwright/test/index.mjs node test/listener.e2e.mjs
-// Optional GRILL_EVIDENCE_DIR saves screenshots.
+// Optional ASK_EVIDENCE_DIR saves screenshots.
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
@@ -12,8 +12,8 @@ import { fileURLToPath } from "node:url";
 const { chromium } = await import(process.env.PLAYWRIGHT_PKG || "@playwright/test");
 const server = join(dirname(fileURLToPath(import.meta.url)), "..", "server.mjs");
 const scratch = mkdtempSync(join(tmpdir(), "grill-listener-"));
-const env = { ...process.env, GRILL_HOME: join(scratch, "home") };
-const evidence = process.env.GRILL_EVIDENCE_DIR;
+const env = { ...process.env, ASK_HOME: join(scratch, "home") };
+const evidence = process.env.ASK_EVIDENCE_DIR;
 if (evidence) mkdirSync(evidence, { recursive: true });
 const cli = (args, input) => execFileSync(process.execPath, [server, ...args], { env, cwd: scratch, encoding: "utf8", input });
 const ago = (ms) => new Date(Date.now() - ms);

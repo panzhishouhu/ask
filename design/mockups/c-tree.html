@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>grill · grill-with-ui skill · Tree + Focus</title>
+<title>grill · ask skill · Tree + Focus</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=Atkinson+Hyperlegible:wght@400;700&family=Fira+Code:wght@400;600&display=swap" rel="stylesheet" />
 <style>
@@ -97,7 +97,7 @@
 </head>
 <body>
 <header>
-  <h1>grill <span>/</span> grill-with-ui skill</h1>
+  <h1>grill <span>/</span> ask skill</h1>
   <span class="k" id="doc-path"></span>
   <span class="agent" id="agent">agent waiting for you · since 22:41</span>
 </header>
@@ -116,10 +116,10 @@
 </footer>
 <div class="toast" id="toast"></div>
 <script>
-// Sample data: the real grill-with-ui design session of 2026-09-06, lightly compressed.
+// Sample data: the real ask design session of 2026-09-06, lightly compressed.
 const SESSION = {
-  topic: "grill-with-ui skill",
-  project: "~/Projects/grill-with-ui",
+  topic: "ask skill",
+  project: "~/Projects/ask",
   doc: "docs/design.md",
   agent: { status: "waiting", since: "22:41" },
   terms: [
@@ -241,7 +241,7 @@ const SESSION = {
       rec: { option: "A", why: "Claude Code requires Node, so every adopter has it. Polish comes from CSS, not the framework." },
       status: "answered", answer: { kind: "accept", option: "A" }, durable: false, thread: [] },
     q12: { id: "q12", round: 7, title: "Relation to grilling skills", deps: ["q9"],
-      body: "How does grill-with-ui relate to the grilling and grill-me skills you already have?",
+      body: "How does ask relate to the grilling and grill-me skills you already have?",
       options: [
         { k: "A", text: "Self-contained new skill with its own interview prompt (frontier-per-round) plus the page protocol. Developed in its own repo, symlinked in." },
         { k: "B", text: "Composition, Matt-style: invoke grilling plus a protocol skill. Two skills fighting over output format." },

@@ -10,10 +10,10 @@ body.tree{--bg:#131c23;--surface:#1a252e;--ink:#e0e7e9;--muted:#98aab3;--line:#3
 <header class="masthead"><div class="identity"><div class="brand" aria-hidden="true">g</div><div><div class="eyebrow">Grill session / Tree + focus</div><div class="topic"></div><span class="mobile-doc" data-doc></span></div></div><div class="header-actions"><span class="agent" role="status" aria-live="polite">Agent waiting</span><button class="quiet" type="button">Finish grill</button></div></header>
 <div class="workspace"><nav class="rail" aria-label="Question navigation"></nav><main class="main"></main><aside class="drawer" aria-label="Focused question discussion"></aside></div>
 <footer class="sendbar"><div class="send-summary"><span class="stage-count">0</span><div class="send-copy"></div></div><div class="send-actions"><span class="doc" title="Target document"><span class="project" hidden></span>↳ <span data-doc></span></span><button id="send" class="primary" type="button" disabled>Send to Agent</button></div></footer><div class="toast" role="status" aria-live="polite"></div>
-<script>// Sample data: the real grill-with-ui design session of 2026-09-06, lightly compressed.
+<script>// Sample data: the real ask design session of 2026-09-06, lightly compressed.
 const SESSION = {
-  topic: "grill-with-ui skill",
-  project: "~/Projects/grill-with-ui",
+  topic: "ask skill",
+  project: "~/Projects/ask",
   doc: "docs/design.md",
   agent: { status: "waiting", since: "22:41" },
   terms: [
@@ -135,7 +135,7 @@ const SESSION = {
       rec: { option: "A", why: "Claude Code requires Node, so every adopter has it. Polish comes from CSS, not the framework." },
       status: "answered", answer: { kind: "accept", option: "A" }, durable: false, thread: [] },
     q12: { id: "q12", round: 7, title: "Relation to grilling skills", deps: ["q9"],
-      body: "How does grill-with-ui relate to the grilling and grill-me skills you already have?",
+      body: "How does ask relate to the grilling and grill-me skills you already have?",
       options: [
         { k: "A", text: "Self-contained new skill with its own interview prompt (frontier-per-round) plus the page protocol. Developed in its own repo, symlinked in." },
         { k: "B", text: "Composition, Matt-style: invoke grilling plus a protocol skill. Two skills fighting over output format." },

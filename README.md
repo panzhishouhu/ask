@@ -1,156 +1,244 @@
-# grill-with-ui
+# ask
 
-A skill for coding agents that moves a "grilling" design interview out of the terminal and
-onto a local browser page. The agent asks its questions as cards, each with lettered options
-and a highlighted recommendation. You answer them in any order, defer or reopen them, discuss
-any single one in its own thread without losing the rest of the session, and press one
-button, **Send to Agent**, to ship everything you staged as a single turn. At the end the
-agent writes an exhaustive design doc for the topic.
+A skill for coding agents that turns a design interview into a local browser workflow:
+grill the topic with question cards, write the design document, review that document with
+Word-style annotations, and start implementation only after you explicitly confirm the
+reviewed doc.
 
-![A grill in progress: the recommended option accepted on one question, a question asked in
+ask is adapted from [grill-with-ui](https://github.com/jasonku09/grill-with-ui) (MIT). It
+keeps the interview engine and adds a post-finish review loop and a confirmed
+development handoff.
+
+![A grill in progress: a recommendation accepted on one question, a question asked in
 another one's discussion thread, both shipped with one Send, the agent's reply and next round
 of questions arriving, a pros and cons table from Explore deeper, a prototype of the design
 from Visualize, and that prototype redrawn after one note of feedback](docs/demo.gif)
 
-Above: a recommendation accepted on Q3 and a question asked on Q4 go to the agent as one Send,
-and its reply opens the next round. Then one click on **Explore deeper** lays out the pros and
-cons of Q6's options, **Visualize** draws the design so far as a prototype, and one note in its
-feedback thread redraws it as v2 with the change asked for. Recorded against a real session by
-[`design/record-demo.mjs`](design/record-demo.mjs).
+## Workflow
 
-Under the hood it is small on purpose: one Node script and one HTML file, no dependencies,
-no build step. The agent owns `state.json` and changes it only through
-`node server.mjs patch`, sending just what changed as a small JSON patch that the script
-merges, validates, and writes atomically; a whole-file rewrite would put the entire state
-(60 KB by the end of a long grill) into the agent's context on every turn. The page appends
-one line per Send to `events.jsonl`; the server that serves the page is also the process
-whose output a persistent Monitor delivers to the agent. In wait mode the agent must keep
-its foreground listener active; a page server alone cannot wake an ended agent turn.
-Submissions made while the agent is not listening remain queued for resume.
+```
+/ask <topic>
+  │
+  ├─ 1. Interview   questions, recommendations, threads, Visualize
+  ├─ 2. Finish      writes docs/<slug>-design.md and keeps the page server up
+  ├─ 3. Review      /doc → select text → annotate → submit
+  │                 AI revises the doc only
+  │                 reload the new version, review again (repeat as needed)
+  └─ 4. Confirm     click 确认文档并开始执行
+                    → start-development action → AI implements the approved doc
+```
+
+Three rules keep the phases apart:
+
+- **Annotations only revise the document.** A `doc-comments` send never starts coding, even
+  if every comment is small or the annotation list is empty afterwards.
+- **The confirm button locks per review round.** After submitting annotations it stays
+  disabled until a revised document version is loaded, so the user always reviews the
+  changes before approving.
+- **Only an explicit confirmation starts development.** The page's **确认文档并开始执行**
+  button sends `start-development`; an explicit request in the terminal works too. Silence,
+  an empty annotation round, or a finished-looking document does not.
+
+The design doc is the source of truth after confirmation. The agent implements the scope it
+names, runs the project's tests, and reports what changed.
 
 ## Install
 
-The skill is a plain [Agent Skills](https://agentskills.io) folder (`SKILL.md` plus one
-script and one page), so it installs the same way everywhere: put this folder where your
-agent looks for skills, under the name `grill-with-ui`. A symlink keeps `git pull` as the
-update path; copying the folder works too. Node 20 or newer is the only requirement.
+The skill is a plain [Agent Skills](https://agentskills.io) folder (`SKILL.md` plus two
+pages, two renderers and one server script). Put the folder where your agent looks for
+skills under the name `ask`. A symlink keeps `git pull` as the update path; copying the
+folder works too. Node 20 or newer is the only requirement.
 
 ```sh
-git clone https://github.com/jasonku09/grill-with-ui ~/Projects/grill-with-ui
-ln -s ~/Projects/grill-with-ui ~/.claude/skills/grill-with-ui   # Claude Code (Cursor reads it too)
-ln -s ~/Projects/grill-with-ui ~/.agents/skills/grill-with-ui   # Codex, Gemini CLI, Cursor, Copilot
+git clone https://github.com/panzhishouhu/ask.git ~/Projects/ask
+ln -s ~/Projects/ask ~/.claude/skills/ask   # Claude Code (Cursor reads it too)
+ln -s ~/Projects/ask ~/.agents/skills/ask   # Codex, Gemini CLI, Cursor, Copilot
 ```
 
-Where each agent looks, and how to start a grill once it is there:
+Where each agent looks, and how to start once it is there:
 
 | Agent | User-level folder | Project-level folder | Start a grill |
 |---|---|---|---|
-| Claude Code | `~/.claude/skills/` | `.claude/skills/` | `/grill-with-ui <topic>` |
-| Codex (CLI, IDE) | `~/.agents/skills/` | `.agents/skills/` | `$grill-with-ui <topic>` |
-| Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/` | `.gemini/skills/` or `.agents/skills/` | say "grill with ui: <topic>"; accept the activation prompt |
-| Cursor | `~/.cursor/skills/` or `~/.agents/skills/` (also `~/.claude/skills/`) | `.cursor/skills/` or `.agents/skills/` | `/grill-with-ui <topic>` in Agent chat |
-| GitHub Copilot (CLI, VS Code, JetBrains) | `~/.copilot/skills/` or `~/.agents/skills/` | `.github/skills/`, `.claude/skills/`, or `.agents/skills/` | say "grill with ui: <topic>" |
-| Any other agent that reads `SKILL.md` | its skills folder | | say "grill with ui: <topic>" |
-
-Paths are from each product's documentation as of September 2026; `/skills` (Codex,
-Gemini CLI) or the agent's skill picker will show whether the install landed. The skill's
-description names the phrase "grill with ui", so plain language works on every agent.
+| Claude Code | `~/.claude/skills/` | `.claude/skills/` | `/ask <topic>` |
+| Codex (CLI, IDE) | `~/.agents/skills/` | `.agents/skills/` | `$ask <topic>` |
+| Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/` | `.gemini/skills/` or `.agents/skills/` | say "ask: <topic>"; accept the activation prompt |
+| Cursor | `~/.cursor/skills/` or `~/.agents/skills/` (also `~/.claude/skills/`) | `.cursor/skills/` or `.agents/skills/` | `/ask <topic>` in Agent chat |
+| GitHub Copilot (CLI, VS Code, JetBrains) | `~/.copilot/skills/` or `~/.agents/skills/` | `.github/skills/`, `.claude/skills/`, or `.agents/skills/` | say "ask: <topic>" |
+| Any other agent that reads `SKILL.md` | its skills folder | | say "ask: <topic>" |
 
 What the agent needs at run time:
 
 - **A shell tool and Node 20+.** Claude Code is woken per Send by its persistent Monitor
-  tool. Agents without one use **wait mode**: `serve --detach` starts the page server,
-  and a foreground `wait` loop receives sends. Follow [Wait mode](SKILL.md#wait-mode-agents-without-a-monitor-tool)
-  for startup, harness fallback, and turn-boundary requirements.
-- **Optionally a subagent tool**, for Visualize. See [Use](#use) for the drawing modes;
-  without a subagent tool, the agent draws inline.
+  tool. Agents without one use **wait mode**: `serve --detach` starts the page server and a
+  foreground `wait` loop receives sends. Follow
+  [Wait mode](SKILL.md#wait-mode-agents-without-a-monitor-tool) for startup, harness
+  fallback, and turn-boundary requirements.
+- **Optionally a subagent tool**, for Visualize. Without one, the agent draws inline.
 
 ## Use
 
 In any project:
 
 ```
-/grill-with-ui <topic you want grilled>
+/ask <topic you want grilled>
 ```
 
-The agent opens the page in your browser and prints its URL too, in case no browser
-could be opened (a headless or remote machine). Answer by clicking an option (the recommended one is
-outlined) or writing free text. A card marked "Pick one or more" takes any number of
-options, and each click toggles one. Start a discussion in the right-hand panel; use **Defer** and **Reopen** on a card when
-you want to. Staged actions and typed drafts survive a reload. **Send N to Agent** (⌘↩)
-ships staged actions together with text left in any question's discussion or the visual
-feedback box, including questions you navigated away from. These notes count toward the
-Send total and can enable Send on their own; sending clears their boxes. A free-text answer
-is sent only once staged (**Stage text**, or ⌘↩ in its box): until then it stays in its box,
-does not count toward Send, and the footer names the question in a warning. If sending fails, carried notes remain
-staged and removable. **Explore deeper** next to a question's title goes to
-the agent the moment you click it, and the pros and cons table for that question's options
-appears in the discussion panel when the agent is done. The agent answers
-threads, writes the tables, records your answers, and adds the next round of questions to
-the page.
+The agent opens the page in your browser and prints its URL too, in case no browser could be
+opened (a headless or remote machine).
 
-New questions say how much attention they deserve: an **importance level** (Skim, Check, Decide
-carefully, or Your call) with a one-line reason; **Levels** in the header explains them. The
-question list puts Decide carefully and Your call first within each round and labels only
-those two. Under each option a row of chips rates it on user experience, technical
-correctness, risk, and cost (green good, yellow mixed, red poor), so the trade-offs read at
-a glance; the agent swaps in its own axes at the start only when those clearly do not fit
-the topic. Unrated axes and axes that do not apply show no chip. A Your-call question is
-taste, so it shows the agent's **My lean** and no chips. Older questions without a level
-show no pill; **Levels** is hidden when no question has a level. Rounds without levels
-keep their original order; otherwise, unlevelled questions sort with Check, ties use
-natural question-id order, and the default open-question selection follows that order.
+### Answer questions
+
+Click an option (the recommended one is outlined) or write free text. A card marked
+"Pick one or more" takes any number of options, and each click toggles one. Start a
+discussion in the right-hand panel; use **Defer** and **Reopen** on a card when you want to.
+Staged actions and typed drafts survive a reload.
+
+**Send N to Agent** (⌘↩) ships staged actions together with text left in any question's
+discussion or the visual feedback box, including questions you navigated away from. These
+notes count toward the Send total and can enable Send on their own. A free-text answer is
+sent only once staged (**Stage text**, or ⌘↩ in its box); until then it stays in its box,
+does not count toward Send, and the footer names the question in a warning. If sending
+fails, carried notes remain staged and removable.
+
+**Explore deeper** next to a question's title goes to the agent the moment you click it; the
+pros and cons table for that question's options appears in the discussion panel when the
+agent is done.
+
+New questions say how much attention they deserve: an **importance level** (Skim, Check,
+Decide carefully, or Your call) with a one-line reason; **Levels** in the header explains
+them. The question list puts Decide carefully and Your call first within each round and
+labels only those two. Under each option a row of chips rates it on user experience,
+technical correctness, risk, and cost (green good, yellow mixed, red poor), so the
+trade-offs read at a glance; the agent swaps in its own axes at the start only when those
+clearly do not fit the topic. A Your-call question is taste, so it shows the agent's
+**My lean** and no chips. Older questions without a level show no pill; **Levels** is hidden
+when no question has a level.
+
+### Visualize
 
 **Visualize** in the header asks the agent for one picture of the design so far: an
 interactive HTML prototype when the topic is a UI, an architecture or flow diagram
 otherwise. When the topic is a change to an existing app, the prototype is drawn inside the
-real page it changes, with the app's own look. It appears in place of the question list and
-card, with its own feedback thread on the right. Undecided parts are drawn from the
-recommendations and marked "assumed"; feedback you add there ships with your next Send and
-redraws it; a note that contradicts an answered question reopens that question rather than
-silently changing your answer. Ordinary answers and question discussions do not regenerate
-the visual or delay the next round. When decisions change what it shows, it is marked
-**Out of date**; click **Regenerate** to include the latest decisions. Each requested redraw
-has a version number and a one-line change note. **Use subagent** is checked by default:
-the agent briefs a subagent so hundreds of lines of markup stay out of the interview's
-context. The draw runs in the background, so Send keeps working and the interview goes
-on while it is drawn; the header says
-Visualizing… (or the strip says regenerating…) until the new version lands. Once the
-grilling is done, untick **Use subagent** beside Visualize: the agent then draws inline in
-its own turn, which is faster, at the cost of the markup landing in its context and Send
-waiting until the draw is done. The choice is remembered per grill across reloads and
-is read when the request is sent, including for staged feedback. It applies to Visualize,
-Regenerate, feedback, and Finish reconciliation when a visual exists.
-The checkbox hides when the grill is finished. Finish reconciles and copies the final
-visual next to the design doc as
-`docs/<topic>-visual.html`.
+real page it changes, with the app's own look. Undecided parts are drawn from the
+recommendations and marked "assumed".
+
+Feedback you add there ships with your next Send and redraws it; a note that contradicts an
+answered question reopens that question rather than silently changing your answer. Ordinary
+answers and question discussions do not regenerate the visual or delay the next round.
+When decisions change what it shows, it is marked **Out of date**; click **Regenerate** to
+include the latest decisions. Each redraw has a version number and a one-line change note.
+
+**Use subagent** is checked by default: the agent briefs a subagent so hundreds of lines of
+markup stay out of the interview's context. The draw runs in the background, so Send keeps
+working while it is drawn. Once the grilling is done, untick it to let the agent draw inline
+in its own turn, which is faster at the cost of the markup landing in its context. The
+checkbox hides when the grill is finished. Finish reconciles and copies the final visual
+next to the design doc as `docs/<topic>-visual.html`.
+
+### Finish
 
 **Finish grill** sends at once (after an inline confirm), including the same pending items
-as Send; the agent writes the design doc to the path shown in the header (default
-`docs/<topic>-design.md` in your project) and stops.
+as Send. The agent writes the design doc to the path shown in the header (default
+`docs/<topic>-design.md` in your project) and ends the interview, but **keeps the page
+server running** so the document can be reviewed at `/doc`.
+
+### Review the document
+
+Once the document exists, a **打开设计文档** button appears in the header (and in the finished
+banner). It opens `/doc`, which renders the markdown — headings, lists, tables and code
+fences — as a readable page.
+
+- Select text to add an annotation; edit or delete annotations in the right-hand panel.
+- Each annotation gets the same number in the text and in the panel. Click a card's number
+  and the document scrolls that passage to 20% down from the top of the document area.
+- Annotations are kept in this browser (per session) across reloads.
+- When the file changes on disk, the viewer offers **加载最新版本**.
+- **提交批注给 AI** sends the drafts as one `doc-comments` action carrying each comment's
+  section, quote, surrounding context and character offsets.
+
+Submitting annotations does **not** start development: the agent only revises the document.
+The **确认文档并开始执行** button locks after an annotation round and stays locked until a
+revised document version is loaded; refresh, review the changes, and add another round or
+confirm.
+
+If no agent is listening, annotations queue. Run `/ask review` to pick the finished session
+back up; the agent replays the queued actions, revises the document, and keeps the page
+server up.
+
+### Confirm and start development
+
+When the review is done and no draft annotations remain, click **确认文档并开始执行**. The
+page sends:
+
+```json
+{ "actions": [{ "type": "start-development", "doc": "docs/<topic>-design.md" }] }
+```
+
+Only then does the agent implement the confirmed document. After the click the button reads
+**已提交执行指令**, and adding or submitting annotations is closed. If the agent is not
+listening, the action queues and the next `/ask review` replays it.
+
+### Resume and queue status
 
 To pick up an unfinished grill, in the same project:
 
 ```
-/grill-with-ui resume
+/ask resume
 ```
 
-If the agent crashed or was closed, sends you made in the meantime are replayed on resume,
-and the page tab you still have open reconnects on its own. Resume does not open a second
-tab; if you closed yours, open the URL the agent prints.
+If the agent crashed or was closed, sends made in the meantime are replayed on resume, and
+the page tab you still have open reconnects on its own. Resume does not open a second tab; if
+you closed yours, open the URL the agent prints.
 
 An unfinished, reachable page shows **No agent is listening · sends will queue until it
 resumes** with a hollow amber dot when listener information confirms inactivity and the
-agent is not marked as working. A send then reads **Sent #N · queued until an agent listens**.
-The warning is hidden when listener information is unavailable; its absence alone does not
-guarantee that an agent is listening.
+agent is not marked as working. A send then reads **Sent #N · queued until an agent
+listens**. The warning is hidden when listener information is unavailable; its absence alone
+does not guarantee that an agent is listening.
+
+## Review protocol
+
+The review page and the agent exchange two actions through the normal Send channel:
+
+```json
+{ "type": "doc-comments", "doc": "docs/x-design.md", "comments": [
+  { "id": "c1", "section": "3. Data model", "quote": "selected text",
+    "prefix": "text just before", "suffix": "text just after",
+    "start": 1234, "end": 1250, "comment": "what to change",
+    "createdAt": "ISO" } ] }
+```
+
+- `section` — nearest heading; `quote` — the selected rendered text; `prefix`/`suffix` —
+  about 60 characters of context; `start`/`end` — character offsets in the rendered
+  document.
+- The agent locates the passage, edits only that part of the source, and keeps everything
+  else. It writes the file even when no text changed so the viewer can unlock the next
+  round.
+- `doc-comments` never changes questions, answers, or `finished`, and never starts coding.
+
+```json
+{ "type": "start-development", "doc": "docs/x-design.md" }
+```
+
+- `start-development` is the only action that starts implementation from the review page.
+- The agent implements the document's scope, runs the project's tests, and reports what
+  changed and what was verified.
+
+The confirm button is gated in the browser:
+
+| State | Button |
+|---|---|
+| Draft annotations exist | Disabled (unsubmitted comments) |
+| Annotations submitted, waiting for the revised doc | Disabled — **等待文档更新后再确认** |
+| Revised document loaded, no drafts | Enabled — **确认文档并开始执行** |
+| Confirmation sent | Disabled — **已提交执行指令**; annotation input closed |
 
 ## Files
 
 Session state lives outside your repo, so there is nothing to gitignore:
 
 ```
-~/.grill-with-ui/
+~/.ask/
   ui.json        global UI prefs shared by every grill (theme)
   sessions/<project-key>/<YYYYMMDD-HHMMSS>/
     state.json     written only by the agent, through `patch` (questions, recommendations, threads, status)
@@ -163,11 +251,14 @@ Session state lives outside your repo, so there is nothing to gitignore:
 
 `<project-key>` is the git common root of the project with slashes turned into dashes, so
 every worktree of a repo sees the same sessions; outside git it is the working directory.
+`ASK_HOME` overrides `~/.ask`.
 
-In this repo: `server.mjs` (the server and CLI), `page.html` (the page), `SKILL.md` (the
-prompt the agent follows), `test/`, and `design/` + `docs/design.md` (how it was designed).
-`design/record-demo.mjs` re-records the GIF above by driving the real page; it needs
-Playwright and `ffmpeg`.
+In this repo: `server.mjs` (the server and CLI), `page.html` (the interview page),
+`doc.html` (the document-review page), `markdown.mjs` + `markdown-doc.mjs` (inline and block
+markdown), `SKILL.md` (the prompt the agent follows), `test/`, and `design/` + `docs/design.md`
+(how it was designed). The document routes are `/doc` (rendered review page), `/doc/raw`
+(source markdown) and `/doc/meta` (existence and mtime). `design/record-demo.mjs`
+re-records the GIF above by driving the real page; it needs Playwright and `ffmpeg`.
 
 ## Server commands
 
@@ -183,51 +274,46 @@ node server.mjs url      --session DIR [--timeout S] [--all]   print the running
 node server.mjs patch    --session DIR [--file P]              apply a JSON patch (stdin or P) to state.json
 ```
 
-Loopback is the default. Pass `--lan` when you answer from a second machine on the
-same network: the server listens on the LAN interface and `url` prints the LAN address
-next to localhost. Without `--lan` no LAN socket opens and no LAN URL prints, so a grill
-never reaches beyond its own machine by accident. LAN mode mints a random per-serve
-token and puts it in the LAN URL (`http://<ip>:<port>/?t=<token>`); every request from a
-non-loopback address needs it, including `/`, `/state`, `/visual`, `/events`, and `/send`,
-while loopback requests work exactly as before. Treat the LAN URL like a password: anyone
-with it can read the session and send to the agent, so share it only with the answering
-machine. The token is fresh on every serve.
-
-`--open` opens the live page in a browser once the server is listening. The skill passes it
-when it starts a grill, not on resume (your open tab reconnects) and not with `--lan` (you
-answer from the other machine). It is best effort: without a usable opener a one-line note
-goes to stderr, the server keeps running, and stdout carries the same ready-then-sends
-lines as ever. `--open-command P` runs `P` with the URL as its argument instead of the OS
-opener.
-
-`--detach` runs the same server in the background with its output in `serve.log`, prints
-its ready line (with `lanUrl` under `--lan`) once it listens, and exits. Every other flag
-goes to the background server, so `--open` opens the page once, from it. A server already
-running for the session is reported with `"already": true` instead of doubled, and opens
-nothing.
-
 `patch` merges by the rules in `SKILL.md` ("Patching state.json"). A bad patch exits
 non-zero and leaves the file untouched; a good one prints one short summary line, never the
 state.
 
+## Network and security
+
+Loopback is the default. Pass `--lan` when you answer from a second machine on the same
+network: the server listens on the LAN interface and `url` prints the LAN address next to
+localhost. Without `--lan` no LAN socket opens, so a grill never reaches beyond its own
+machine by accident. LAN mode mints a random per-serve token and puts it in the LAN URL
+(`http://<ip>:<port>/?t=<token>`); every request from a non-loopback address needs it,
+including `/`, `/doc`, `/state`, `/visual`, `/events`, and `/send`. Treat the LAN URL like a
+password: anyone with it can read the session and send to the agent. The token is fresh on
+every serve.
+
+`--open` opens the live page in a browser once the server is listening. The skill passes it
+when it starts a grill, not on resume (your open tab reconnects) and not with `--lan` (you
+answer from the other machine). It is best effort: without a usable opener a one-line note
+goes to stderr, the server keeps running, and stdout carries the same ready-then-sends lines
+as ever. `--open-command P` runs `P` with the URL as its argument instead of the OS opener.
+
+`--detach` runs the same server in the background with its output in `serve.log`, prints its
+ready line once it listens, and exits. Every other flag goes to the background server, so
+`--open` opens the page once, from it. A server already running for the session is reported
+with `"already": true` instead of doubled, and opens nothing.
+
 By default `serve` listens on 127.0.0.1. Every route requires a Host header matching
-`127.0.0.1:<port>`, `localhost:<port>` or `[::1]:<port>` (case-insensitive), or the host of
-a URL the server printed (the LAN URL, or the `--host` address); other values receive 403.
-The IPv6 spelling is accepted as a header, but the server does not listen on `::1`. This
-prevents a web page that points its hostname at your machine (DNS rebinding) from reading
-the session. In LAN mode a request from a non-loopback address that carries a valid token
-may use any Host, so the page also works opened as `http://<name>.local:<port>/?t=<token>`;
-a loopback request never gets that pass. The port is required: avoid `--port 80`, since
-browsers omit that default port from Host and are refused. Local clients such as curl
-remain trusted: POSTs without an Origin header are allowed after the Host check.
+`127.0.0.1:<port>`, `localhost:<port>` or `[::1]:<port>` (case-insensitive), or the host of a
+URL the server printed (the LAN URL, or the `--host` address); other values receive 403.
+This prevents DNS rebinding from reading the session. In LAN mode a request from a
+non-loopback address that carries a valid token may use any Host, so the page also works
+opened as `http://<name>.local:<port>/?t=<token>`; a loopback request never gets that pass.
+The port is required: avoid `--port 80`, since browsers omit that default port from Host and
+are refused. Local clients such as curl remain trusted: POSTs without an Origin header are
+allowed after the Host check.
 
 `/visual` is sent with `Content-Security-Policy: sandbox allow-scripts`: its scripts run
 with an opaque origin, even when opened in a separate tab. They cannot read the grill's
-session responses or submit an accepted Send. This sandbox does not disable networking;
-the [visual brief](visual-brief.md#the-file) defines the artifact's offline requirements.
-POST bodies over 1 MB on `/send` and `/theme` are refused with 413.
-
-`GRILL_HOME` overrides `~/.grill-with-ui`.
+session responses or submit an accepted Send. POST bodies over 1 MB on `/send` and `/theme`
+are refused with 413.
 
 ## Tests
 
@@ -237,15 +323,25 @@ PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/page.e
 PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/manual-visual.e2e.mjs
 PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/subagent-toggle.e2e.mjs
 PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/listener.e2e.mjs
+PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/doc-review.e2e.mjs
 ```
 
-The page check needs Playwright with Chromium; point `PLAYWRIGHT_PKG` at an existing install
-or run it with `@playwright/test` installed next to the repo. It starts a real server on a
-throwaway session and drives the page end to end (staging, reload, send, working state,
-server restart, finished state).
-The manual-visual check covers explicit regeneration and sandbox isolation both in the
-iframe and in a separate tab. The focused toggle check covers both drawing modes, the
-choice at Send time, and per-grill persistence. The listener check starts a `serve --detach`
-server and a real `wait`, and covers the page's "No agent is listening" status appearing,
-clearing, and returning. Set `GRILL_EVIDENCE_DIR` to save screenshots and send evidence
-from these browser checks.
+The browser checks need Playwright with Chromium; point `PLAYWRIGHT_PKG` at an existing
+install or run them with `@playwright/test` installed next to the repo. They start a real
+server on a throwaway session:
+
+- `page.e2e.mjs` — staging, reload, send, working state, server restart, finished state.
+- `manual-visual.e2e.mjs` — explicit regeneration and sandbox isolation.
+- `subagent-toggle.e2e.mjs` — both drawing modes, the choice at Send time, persistence.
+- `listener.e2e.mjs` — "No agent is listening" appearing, clearing, and returning.
+- `doc-review.e2e.mjs` — opens the doc from the interview page, renders block markdown,
+  selects text with the mouse, adds/edits/submits annotations, checks the `doc-comments`
+  payload, reloads, follows document updates, verifies the confirm button's lock/unlock
+  states, sends `start-development`, and blocks annotations after confirmation.
+
+Set `ASK_EVIDENCE_DIR` to save screenshots and send evidence from these checks.
+
+## License and attribution
+
+MIT. ask is derived from [grill-with-ui](https://github.com/jasonku09/grill-with-ui) by
+jasonku09; the original license and design documents are kept in this repository.

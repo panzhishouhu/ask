@@ -1,7 +1,7 @@
-// Sample data: the real grill-with-ui design session of 2026-09-06, lightly compressed.
+// Sample data: the real ask design session of 2026-09-06, lightly compressed.
 const SESSION = {
-  topic: "grill-with-ui skill",
-  project: "~/Projects/grill-with-ui",
+  topic: "ask skill",
+  project: "~/Projects/ask",
   doc: "docs/design.md",
   agent: { status: "waiting", since: "22:41" },
   terms: [
@@ -123,7 +123,7 @@ const SESSION = {
       rec: { option: "A", why: "Claude Code requires Node, so every adopter has it. Polish comes from CSS, not the framework." },
       status: "answered", answer: { kind: "accept", option: "A" }, durable: false, thread: [] },
     q12: { id: "q12", round: 7, title: "Relation to grilling skills", deps: ["q9"],
-      body: "How does grill-with-ui relate to the grilling and grill-me skills you already have?",
+      body: "How does ask relate to the grilling and grill-me skills you already have?",
       options: [
         { k: "A", text: "Self-contained new skill with its own interview prompt (frontier-per-round) plus the page protocol. Developed in its own repo, symlinked in." },
         { k: "B", text: "Composition, Matt-style: invoke grilling plus a protocol skill. Two skills fighting over output format." },

@@ -12,7 +12,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_PKG || "@playwright/tes
 const here = dirname(fileURLToPath(import.meta.url));
 const SERVER = join(here, "..", "server.mjs");
 const home = mkdtempSync(join(tmpdir(), "grill-e2e-home-"));
-const env = { ...process.env, GRILL_HOME: home };
+const env = { ...process.env, ASK_HOME: home };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const { session } = JSON.parse(execFileSync(process.execPath, [SERVER, "new", "--topic", "E2E topic", "--doc", "docs/e2e-design.md"], { encoding: "utf8", env, cwd: mkdtempSync(join(tmpdir(), "grill-e2e-proj-")) }));
@@ -52,7 +52,7 @@ page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 page.on("pageerror", (e) => errors.push(String(e)));
 const results = [];
 const check = (name, ok, extra = "") => { results.push({ name, ok, extra }); if (!ok) console.log("FAIL", name, extra); };
-const evidence = process.env.GRILL_EVIDENCE_DIR;
+const evidence = process.env.ASK_EVIDENCE_DIR;
 if (evidence) mkdirSync(evidence, { recursive: true });
 const capture = async (name) => { if (evidence) await page.screenshot({ path: join(evidence, name), fullPage: true }); };
 // WCAG contrast of two colours as the page resolves them under a theme (light-dark() included).

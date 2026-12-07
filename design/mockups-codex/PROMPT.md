@@ -1,6 +1,6 @@
 # Task: build three static HTML mockups of a "grill session" page
 
-You are working in the repo at the current directory (`grill-with-ui`). Read
+You are working in the repo at the current directory (`ask`). Read
 `docs/design.md` first for what the product is. Then build three mockup variations of
 the page and write them to `design/mockups-codex/` with exactly these names:
 

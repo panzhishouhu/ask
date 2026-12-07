@@ -1,9 +1,9 @@
 ---
-name: grill-with-ui
-description: Run a grilling interview on a local browser page instead of the terminal. Every question is laid out with its recommendation, answerable in any order, with a per-question discussion thread and one "Send to Agent" button. Use when the user says "grill with ui", invokes /grill-with-ui with a topic, or says "/grill-with-ui resume".
+name: ask
+description: Run a grilling interview on a local browser page instead of the terminal. Every question is laid out with its recommendation, answerable in any order, with a per-question discussion thread and one "Send to Agent" button. Use when the user says "ask: <topic>", invokes /ask with a topic, says "/ask resume", or says "/ask review".
 ---
 
-# grill-with-ui
+# ask
 
 `$SKILL` below means this skill's base directory (the folder holding this file). Everything is
 plain Node with no install step: `node $SKILL/server.mjs <command>`.
@@ -101,7 +101,7 @@ node $SKILL/server.mjs patch --session <session> <<'GRILL_PATCH'
 GRILL_PATCH
 ```
 
-## Start (`/grill-with-ui <topic>`, `$grill-with-ui <topic>`, or "grill with ui: <topic>")
+## Start (`/ask <topic>`, `$ask <topic>`, or "ask: <topic>")
 
 1. From the project directory run
    `node $SKILL/server.mjs new --topic "<topic>" --intent "<why this grill exists, 1-2 sentences>" --doc "<doc path>"`.
@@ -135,7 +135,7 @@ GRILL_PATCH
    token included, since the second machine must open that full address), how many questions wait, and the doc path (say the user can change
    the path by typing in the terminal). Return to listening.
 
-## Resume (`/grill-with-ui resume`)
+## Resume (`/ask resume`)
 
 1. From the project directory run `node $SKILL/server.mjs sessions` (one JSON line per
    unfinished session, newest first; `--all` includes finished ones).
@@ -172,7 +172,8 @@ described there, then return to listening.
 1. Patch `{ "agent": { "status": "working" } }` (the page disables Send while you work and
    counts the working time from the `since` the server stamps).
 2. Work through each item of `actions` in order, collecting its changes for the step 6
-   patch (every item but `finish` names a question id `q`):
+   patch (every item but `finish`, `doc-comments` and `start-development` names a question
+   id `q`):
    - `answer` → set that question's `answer` (`kind` accept|option|text, plus `option`,
      `options`, or `text`, copied as the send gives them) and `status: "answered"`. On a
      `multi` question the send carries `options`, the picked letters in order, and `accept`
@@ -201,6 +202,11 @@ described there, then return to listening.
      when the user answers the reopened question. The visual follows the note either way.
    - `finish` → see Finish below, after the other actions. For what the page includes when
      the user confirms, see [README: Use](README.md#use).
+   - `doc-comments` → the post-finish document review: edit the design doc as described in
+     [Document review after Finish](#document-review-after-finish); it changes no question,
+     answer, or `finished`, and it never starts implementation.
+   - `start-development` → the user confirmed the reviewed document in the browser: implement
+     it as described in [Development handoff](#development-handoff). It names no question.
 3. If an answer changes the recommendation of a still-open question, give that question its
    new `rec` and `updated: true` (the page marks it). Set `updated: false` once the user
    answers it.
@@ -313,7 +319,7 @@ keeps answering and sending while the subagent draws.
    and you get a completion notice later), general-purpose type, prompt filled in from this
    template (use the absolute path of `$SKILL`):
 
-   > Draw the visual for a grill-with-ui design interview. Read `$SKILL/visual-brief.md`
+   > Draw the visual for a ask design interview. Read `$SKILL/visual-brief.md`
    > first and follow it exactly. Session folder: `<session>`. Project root: `<project>`.
    > Kind: **prototype** | **diagram**.
    > Context: **change to an existing app**, landing in `<route, page, or component>`;
@@ -421,7 +427,11 @@ On a `finish` action, or when the user says finish in the terminal:
    **Risks**; **Deferred**
    (deferred questions, with what would reopen them); **Open threads** (discussion points
    that ended without a decision). Importance levels stay out of the doc. Do not compress: a
-   reader with no access to the session must be able to build from it.
+   reader with no access to the session must be able to build from it. It is the human-facing
+   deliverable reviewed in the browser at `/doc`, so use regular markdown blocks (headings,
+   lists, tables, fenced code); the viewer renders them. When the decisions imply code work,
+   also include an **Implementation plan**: files/modules to touch, data and API shapes, state
+   transitions, compatibility/migration notes, and what to test.
 2. Patch `"finished": { "doc": … }` and `"agent": { "status": "waiting" }`
    (after a page Finish this is the send's one patch, with `handled`); the page shows the
    finished banner and locks staging.
@@ -435,9 +445,99 @@ On a `finish` action, or when the user says finish in the terminal:
    `finish` action's `subagent` under [Subagent or inline](#subagent-or-inline): if no draw
    is in flight and inline drawing is selected, draw before step 2 and export it in the same patch. An in-flight
    draw must land first; queue any further reconciliation under those same rules.
-4. Once there is no draw in flight and the exports are complete, stop the persistent
-   Monitor with TaskStop, or stop the server as described in Wait mode.
-5. Print one line with the doc path (and the visual's). End.
+4. Keep the page server alive: the finished document is reviewed in the browser at `/doc`.
+   In Monitor mode the `serve` process is the Monitor — leave it running so the page stays
+   reachable and later `doc-comments` events reach you; do not TaskStop it at Finish. In
+   Wait mode, end the `wait` block but leave the detached server running. Stop the server
+   only when the user says the document review is done or asks to close it.
+5. Print one line with the doc path (and the visual's), and say the document is open for
+   review at `/doc` while the page server stays up. If the user stops you before the review
+   is done, annotations queue and `/ask review` resumes them. End.
+
+## Document review after Finish
+
+Finish writes the document; the user reviews it in the browser. The page's **打开设计文档**
+button (shown once the file exists) and `/doc` render the markdown itself — headings, lists,
+tables and fenced code — and the user can select text and attach annotations. This is a
+post-finish workflow: it never reopens a question.
+
+Submitting annotations sends one action:
+
+```json
+{ "type": "doc-comments", "doc": "docs/x-design.md", "comments": [
+  { "id": "c1", "section": "3. Data model", "quote": "the exact selected text",
+    "prefix": "text just before the quote", "suffix": "text just after",
+    "start": 1234, "end": 1250, "comment": "what the user wants changed",
+    "createdAt": "ISO" } ] }
+```
+
+`section` is the nearest heading, `quote` the selected text, `prefix`/`suffix` the 60
+characters around it, and `start`/`end` character offsets in the rendered document. They are
+locators, not instructions; the `comment` is the request.
+
+On a send containing `doc-comments`:
+
+1. Handle the send normally (working patch, then the closing patch); these comments change
+   no question, answer, or `finished`.
+2. Read `doc` (the action's path, else `state.doc`; relative to the project root). For each
+   comment in order, locate the passage using `section` and `quote`, checked against
+   `prefix`/`suffix` (and `start`/`end` when the document is unchanged). Markdown markup in
+   the source does not appear in the quote: match its rendered text, then edit the source
+   that produced it.
+3. Edit only the passages the comments point at. Keep every decision and every sentence the
+   user did not comment on. If comments overlap or conflict, apply the most specific one and
+   make the rest consistent. If one cannot be applied safely, make the smallest reasonable
+   change and record the ambiguity in `state.note`; never drop a comment silently.
+4. Save the file — write it even when the comments needed no textual change, so the
+   viewer's freshness check unlocks the next review round and offers the new version. No
+   patch is needed for the document itself. Do not rewrite `finished`, and do not
+   regenerate the whole document unless the comments ask for it.
+5. This is review work, not implementation. Never start coding because a `doc-comments`
+   send arrived, because the annotation list is now empty, or because the document looks
+   final. Development starts only from `start-development` (see
+   [Development handoff](#development-handoff)). Tell the user to refresh the document and
+   review it again.
+6. If no agent was listening, the page says so and the action waits in `events.jsonl`; on
+   `/ask review` (see below), `pending` replays it and this same procedure applies.
+
+## Review (`/ask review`)
+
+A finished session keeps its document open for review. `/ask review` picks that session up
+after Finish — especially in Wait mode, where the agent has stopped listening:
+
+1. Run `node $SKILL/server.mjs sessions --all` (newest first). Pick the most recent finished
+   session whose `doc` exists on disk; if several could be meant, list them (topic, created,
+   doc) and ask. None: say so and stop.
+2. Drain pending work: `node $SKILL/server.mjs pending --session <session>`. Apply every
+   queued send in one turn, following "Handling a send": `doc-comments` per
+   [Document review after Finish](#document-review-after-finish), `start-development` per
+   [Development handoff](#development-handoff).
+3. Make sure the page server is running: `node $SKILL/server.mjs url --session <session>`.
+   If it prints nothing, start `serve` as in Start step 3 but **without** `--open`; a tab
+   already on `/doc` reconnects by itself.
+4. Print one line with the URL and the doc path, then return to listening. Stop when the user
+   says the review is done or asks to close the session; then stop the server using the
+   verified `pid` in `<session>/server.json`.
+
+## Development handoff
+
+Implementation starts only when the page sends
+`{ "type": "start-development", "doc": … }` — the **确认文档并开始执行** button — or when
+the user explicitly asks for it in the terminal. An empty annotation round, a finished
+review, or silence is not a trigger; `doc-comments` never starts coding.
+
+On a `start-development` send:
+
+1. Handle the send normally (working patch, then the closing patch).
+2. Read the confirmed document. It is the source of truth for scope; do not reopen questions
+   or re-litigate decisions.
+3. Implement the change in the project: the code, tests, and docs the document names. Run
+   the project's test command and report failures instead of hiding them.
+4. If the document contradicts itself or access is missing, ask one precise question; do not
+   guess around a blocker.
+5. Report what changed and what was verified in a short summary. Keep the page server up
+   until the user says they are done, then stop it using the verified `pid` in
+   `<session>/server.json`.
 
 ## Wait mode (agents without a Monitor tool)
 
@@ -478,7 +578,9 @@ Keep this loop active in the current agent turn:
 
 The user does not need to type "continue" in the terminal to deliver a browser Send.
 Only stop under the turn-boundary conditions above. On Finish, once the doc and any final
-visual are saved, stop the server using the verified `pid` in `<session>/server.json`.
+visual are saved, stop the `wait` listener but **leave the page server running** (its verified
+`pid` is in `<session>/server.json`): the finished document stays open for review at `/doc`.
+Stop that server only when the user says the review is done or asks to close it.
 
 ## state.json
 
@@ -534,5 +636,9 @@ Send lines (`events.jsonl`, also printed by `serve`):
   { "q": "q8",  "type": "thread", "text": "…" },
   { "q": "q17", "type": "defer" }, { "q": "q3", "type": "reopen" }, { "q": "q9", "type": "explore" },
   { "type": "visualize", "subagent": true }, { "type": "visual-feedback", "text": "…", "subagent": true },
+  { "type": "doc-comments", "doc": "docs/x-design.md", "comments": [
+      { "id": "c1", "section": "…", "quote": "selected text", "prefix": "…", "suffix": "…",
+        "start": 1234, "end": 1250, "comment": "what to change", "createdAt": "ISO" } ] },
+  { "type": "start-development", "doc": "docs/x-design.md" },   // the page's confirm button
   { "type": "finish", "subagent": true } ] }   // subagent: the page's Use subagent checkbox; absent means true
 ```

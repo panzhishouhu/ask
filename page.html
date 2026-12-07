@@ -43,6 +43,10 @@
   header { grid-row: 2; grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; padding: 12px 24px; border-bottom: 1px solid var(--rule); background: var(--panel); position: relative; }
   header h1 { font-family: var(--serif); font-weight: 500; font-size: 20px; margin: 0; }
   header .path { color: var(--ink-3); font-size: 13px; }
+  header .doc-open { display: inline-flex; align-items: center; gap: 5px; background: var(--accent); color: var(--on-fill); text-decoration: none; font-size: 12.5px; font-weight: 600; padding: 5px 11px; border-radius: 6px; border: 1px solid var(--accent); }
+  header .doc-open:hover { filter: brightness(1.08); }
+  header .doc-open[hidden] { display: none; }
+  #banner .banner-doc { margin-left: 8px; background: var(--ok); color: var(--on-fill); padding: 3px 10px; border-radius: 5px; text-decoration: none; font-weight: 600; white-space: nowrap; }
   #intent { display: none; flex-basis: 100%; order: 10; font-size: 14px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #intent.show { display: block; }
   #intent.show.open { white-space: normal; }
@@ -278,6 +282,7 @@
 <header>
   <h1 id="topic">grill</h1>
   <span class="path" id="doc-path"></span>
+  <a id="doc-open" class="doc-open" href="/doc" target="_blank" rel="noopener" hidden title="打开设计文档，添加批注">打开设计文档</a>
   <span id="intent"></span>
   <button id="levels-toggle" type="button" hidden>Levels</button>
   <div id="levels"><h4>Importance levels</h4>
@@ -433,6 +438,7 @@ function onState() {
   }
   if (!selected || !byId(selected)) selected = (firstOpen() || {}).id || null;
   render();
+  syncDocButton();
 }
 
 // ---- staging ----
@@ -593,7 +599,13 @@ function withThreadScroll(fn) {
 }
 function renderBanner() {
   const b = $("banner");
-  if (S && S.finished) { b.className = "show done"; b.textContent = `Finished · the design doc was written to ${S.finished.doc || S.doc || "the doc path"}${S.finished.visual ? ", the visual to " + S.finished.visual : ""}${S.finished.at ? " at " + timeOf(S.finished.at) : ""}.`; }
+  if (S && S.finished) {
+    b.className = "show done";
+    const doc = S.finished.doc || S.doc || "";
+    const visual = S.finished.visual ? `, the visual to ${esc(S.finished.visual)}` : "";
+    const at = S.finished.at ? ` at ${esc(timeOf(S.finished.at))}` : "";
+    b.innerHTML = `Finished · the design doc was written to ${esc(doc || "the doc path")}${visual}${at}. <a class="banner-doc" href="${esc(withToken("/doc"))}" target="_blank" rel="noopener">打开设计文档 →</a>`;
+  }
   else if (gone) { b.className = "show"; b.textContent = "Server gone. Resume the grill from the terminal; this tab reconnects by itself."; }
   else { b.className = ""; b.textContent = ""; }
 }
@@ -877,6 +889,22 @@ document.addEventListener("keydown", (e) => {
   send();
 });
 poll();
+
+// The design doc is a post-finish review surface: show its button only once the
+// interview is finished and the file is on disk.
+async function syncDocButton() {
+  const a = $("doc-open");
+  if (!a) return;
+  if (!S || !S.finished) { a.hidden = true; return; }
+  try {
+    const m = await (await fetch(withToken("/doc/meta"), { cache: "no-store" })).json();
+    a.hidden = !m.exists;
+    a.href = withToken("/doc");
+    a.title = m.exists ? "打开设计文档，添加批注" : "还没有找到设计文档文件";
+  } catch { a.hidden = true; }
+}
+syncDocButton();
+setInterval(syncDocButton, 4000);
 </script>
 </body>
 </html>
