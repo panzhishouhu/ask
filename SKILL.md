@@ -287,7 +287,8 @@ decisions in order:
   not to use for it). Use the terms consistently in later questions.
 - Set `durable: true` on a question whose decision passes all three gates: hard to reverse,
   surprising without context, a real trade-off. Everything else is a routine choice.
-  `durable` shapes only the doc (see Finish); the page shows the level, never `durable`.
+  `durable` is interview metadata only: the page never shows it, and the development plan
+  does not list decision items (see Finish).
 - Stop asking when the tree is walked. Say so with `note`; do not pad with filler questions.
 
 ## Visualize
@@ -418,24 +419,27 @@ also be changed this way ("write the doc to …" → patch `"doc"`).
 
 On a `finish` action, or when the user says finish in the terminal:
 
-1. Write the design doc to `doc` (relative to the project root). It is exhaustive and
-   self-contained, in this order: a one-paragraph summary (linking the visual at
-   `docs/<slug>-visual.html` when there is one, see step 3); **Terms** (each with its
-   Avoid list); **Why** (the problem in the user's words); **Locked decisions** (every
-   `durable` question: the decision, a ratings table with options as rows and axes as
-   columns, the decision in bold and every rating as a word (good / mixed / poor, a dash for
-   `na` or an unrated axis; never invent ratings), then the rejected options and why each
-   lost, applying the consistency rule and its escape from Interview method);
-   **Routine choices** (every other answered question, one bullet each);
-   **Verified facts** (anything you established by exploring rather than asking, if any);
-   **Risks**; **Deferred**
-   (deferred questions, with what would reopen them); **Open threads** (discussion points
-   that ended without a decision). Importance levels stay out of the doc. Do not compress: a
-   reader with no access to the session must be able to build from it. It is the human-facing
-   deliverable reviewed in the browser at `/doc`, so use regular markdown blocks (headings,
-   lists, tables, fenced code); the viewer renders them. When the decisions imply code work,
-   also include an **Implementation plan**: files/modules to touch, data and API shapes, state
-   transitions, compatibility/migration notes, and what to test.
+1. Write the development plan to `doc` (relative to the project root). It is a plan for a
+   reader with no access to the session, not a transcript or a decision log:
+   - a one-paragraph summary (link the visual at `docs/<slug>-visual.html` when there is
+     one, see step 3);
+   - **Terms** (each with its Avoid list);
+   - **Background** (the problem in the user's words, plus any verified facts or constraints
+     that shaped the plan);
+   - **Implementation plan** (the main body): files/modules to touch, data and API shapes,
+     state transitions, interaction behaviour, compatibility/migration notes, sequencing,
+     and what to test. Concrete enough to start coding;
+   - **Risks**;
+   - **Open questions** (only unresolved items: deferred questions with what would reopen
+     them, and discussion threads that ended without a decision).
+
+   Do **not** list the interview's decision items: no "Locked decisions" section, no
+   "Routine choices" bullets, no ratings tables, and no rejected options with why each lost.
+   The decisions shape the plan; they are not restated in it. Importance levels and
+   `durable` also stay out of the document. Do not compress: a reader with no access to the
+   session must be able to build from it. It is the human-facing deliverable reviewed in the
+   browser at `/doc`, so use regular markdown blocks (headings, lists, tables, fenced code);
+   the viewer renders them.
 2. Patch `"finished": { "doc": … }` and `"agent": { "status": "waiting" }`
    (after a page Finish this is the send's one patch, with `handled`); the page shows the
    finished banner and locks staging.
@@ -494,10 +498,10 @@ On a send containing `doc-comments`:
    `prefix`/`suffix` (and `start`/`end` when the document is unchanged). Markdown markup in
    the source does not appear in the quote: match its rendered text, then edit the source
    that produced it.
-3. Edit only the passages the comments point at. Keep every decision and every sentence the
-   user did not comment on. If comments overlap or conflict, apply the most specific one and
-   make the rest consistent. If one cannot be applied safely, make the smallest reasonable
-   change and record the ambiguity in `state.note`; never drop a comment silently.
+3. Edit only the passages the comments point at. Keep every plan detail and every sentence
+   the user did not comment on. If comments overlap or conflict, apply the most specific one
+   and make the rest consistent. If one cannot be applied safely, make the smallest
+   reasonable change and record the ambiguity in `state.note`; never drop a comment silently.
 4. Save the file — write it even when the comments needed no textual change, so the
    viewer's freshness check unlocks the next review round and offers the new version. No
    patch is needed for the document itself. Do not rewrite `finished`, and do not

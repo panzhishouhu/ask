@@ -160,6 +160,10 @@ as Send. The agent writes the design doc to the path shown in the header (defaul
 `docs/<topic>-design.md` in your project) and keeps **the page server and the listening
 loop running** so the document can be reviewed at `/doc`.
 
+The document is a self-contained development plan — summary, terms, background,
+implementation plan, risks and open questions. Decisions shape the plan but are not
+restated in it: there is no decision log, no ratings table, and no rejected-options section.
+
 ### Review the document
 
 Once the document exists, a **打开设计文档** button appears in the header (and in the finished
