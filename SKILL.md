@@ -440,6 +440,29 @@ On a `finish` action, or when the user says finish in the terminal:
    session must be able to build from it. It is the human-facing deliverable reviewed in the
    browser at `/doc`, so use regular markdown blocks (headings, lists, tables, fenced code);
    the viewer renders them.
+
+   **Code map (part of step 1).** When the plan changes code, open the Implementation plan
+   with one call chain per change unit — from the nearest entry point (HTTP route, CLI
+   command, exported function, event handler) to the function being changed — with each
+   function's signature. A greenfield plan draws the chain the change will create. Write
+   each chain as a `callstack` fence:
+
+```callstack
+GET /doc  server.mjs:406
+└─ docTarget()  server.mjs:357
+   └─ renderDoc(source)  markdown-doc.mjs:73  [changed]
+      └─ renderCallstack(lines)  markdown-doc.mjs:88  [new]
+```
+
+   - One node per line: the signature in the target language's notation
+     (`ClassName.methodName(String a, Integer b)`), two or more spaces, `file:line`, then
+     optionally two spaces and `[changed]`, `[new]` or `[unverified]`. Levels indent by
+     three columns; the `└─` glyphs are decorative.
+   - Read the target code before writing a chain: every `file:line` and signature comes from
+     what you read. Tag a node you cannot confirm `[unverified]` and repeat it under Open
+     questions; never invent a location.
+   - Go one level below a changed function only when its signature or contract changes.
+   - A plan that changes no code has no Code map.
 2. Patch `"finished": { "doc": … }` and `"agent": { "status": "waiting" }`
    (after a page Finish this is the send's one patch, with `handled`); the page shows the
    finished banner and locks staging.

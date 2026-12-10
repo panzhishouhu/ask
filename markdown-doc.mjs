@@ -1,7 +1,7 @@
 // Block markdown renderer for the design-document viewer (doc.html).
 // Zero dependencies, no build step. Escapes first, then adds safe tags.
-// Only headings, lists, tables, blockquotes, fenced code and rules are
-// recognised; inline formatting is delegated to markdown.mjs.
+// Only headings, lists, tables, blockquotes, fenced code, callstack code maps
+// and rules are recognised; inline formatting is delegated to markdown.mjs.
 import { esc, md } from "./markdown.mjs";
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([A-Za-z0-9_+.-]*)\s*$/;
@@ -11,6 +11,41 @@ const UL = /^(\s*)([-*+])\s+(.*)$/;
 const OL = /^(\s*)(\d+)[.)]\s+(.*)$/;
 const QUOTE = /^\s{0,3}>\s?(.*)$/;
 const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/;
+
+// ```callstack fences: one node per line, `label  file:line  [tag]`, levels
+// indented by three columns (`└─`-style glyphs are decorative). Anything that
+// does not parse falls back to a plain code block.
+const CS_PREFIX = /^[\s│├└─]*/;
+const CS_FIELDS = /^(.*?)(?:\s{2,}(\S+:\d+))(?:\s{2,}\[(changed|new|unverified)\])?\s*$/;
+const CS_TAGS = { changed: "chg", new: "new", unverified: "unv" };
+
+function parseCallstack(lines) {
+  const root = { children: [] };
+  const stack = [{ depth: -1, children: root.children }];
+  for (const raw of lines) {
+    if (!raw.trim()) continue;
+    const line = raw.replace(/\t/g, "  ");
+    const prefix = CS_PREFIX.exec(line)[0];
+    const fields = CS_FIELDS.exec(line.slice(prefix.length));
+    const depth = Math.floor(prefix.length / 3);
+    if (!fields || !fields[1].trim() || !fields[2]) return null;
+    while (stack.length > 1 && stack[stack.length - 1].depth >= depth) stack.pop();
+    if (depth > stack[stack.length - 1].depth + 1) return null;
+    const node = { label: fields[1].trim(), loc: fields[2], tag: fields[3], children: [] };
+    stack[stack.length - 1].children.push(node);
+    stack.push({ depth, children: node.children });
+  }
+  return root.children.length ? root.children : null;
+}
+
+function renderCallstackNodes(nodes) {
+  return `<ul>${nodes.map((n) => {
+    const cls = n.tag ? ` ${CS_TAGS[n.tag]}` : "";
+    const badge = n.tag ? `<span class="cs-badge${cls}">${n.tag}</span>` : "";
+    const children = n.children.length ? renderCallstackNodes(n.children) : "";
+    return `<li><div class="cs-node${cls}"><span class="cs-sig">${esc(n.label)}</span><span class="cs-loc">${esc(n.loc)}</span>${badge}</div>${children}</li>`;
+  }).join("")}</ul>`;
+}
 
 const splitRow = (row) => {
   let s = row.trim();
@@ -94,6 +129,13 @@ export function renderDoc(source) {
         i++;
       }
       if (i < lines.length) i++;
+      if (lang.toLowerCase() === "callstack") {
+        const nodes = parseCallstack(code);
+        out.push(nodes
+          ? `<div class="callstack">${renderCallstackNodes(nodes)}</div>`
+          : `<pre><code class="language-callstack">${esc(code.join("\n"))}</code></pre>`);
+        continue;
+      }
       out.push(`<pre><code${lang ? ` class="language-${esc(lang)}"` : ""}>${esc(code.join("\n"))}</code></pre>`);
       continue;
     }

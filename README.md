@@ -161,14 +161,16 @@ as Send. The agent writes the design doc to the path shown in the header (defaul
 loop running** so the document can be reviewed at `/doc`.
 
 The document is a self-contained development plan — summary, terms, background,
-implementation plan, risks and open questions. Decisions shape the plan but are not
-restated in it: there is no decision log, no ratings table, and no rejected-options section.
+implementation plan, risks and open questions. When the plan changes code, the
+implementation plan opens with a **code map**: the affected call chains with signatures,
+locations and changed/new markers. Decisions shape the plan but are not restated in it:
+there is no decision log, no ratings table, and no rejected-options section.
 
 ### Review the document
 
 Once the document exists, a **打开设计文档** button appears in the header (and in the finished
-banner). It opens `/doc`, which renders the markdown — headings, lists, tables and code
-fences — as a readable page.
+banner). It opens `/doc`, which renders the markdown — headings, lists, tables, code fences
+and call-stack code maps — as a readable page.
 
 - Select text to add an annotation; edit or delete annotations in the right-hand panel.
 - Each annotation gets the same number in the text and in the panel. Click a card's number
@@ -281,10 +283,11 @@ every worktree of a repo sees the same sessions; outside git it is the working d
 
 In this repo: `server.mjs` (the server and CLI), `page.html` (the interview page),
 `doc.html` (the document-review page), `markdown.mjs` + `markdown-doc.mjs` (inline and block
-markdown), `SKILL.md` (the prompt the agent follows), `test/`, and `design/` + `docs/design.md`
-(how it was designed). The document routes are `/doc` (rendered review page), `/doc/raw`
-(source markdown) and `/doc/meta` (existence and mtime). `design/record-demo.mjs`
-re-records the GIF above by driving the real page; it needs Playwright and `ffmpeg`.
+markdown, including the `callstack` code-map renderer), `SKILL.md` (the prompt the agent
+follows), `test/`, and `design/` + `docs/design.md` (how it was designed). The document
+routes are `/doc` (rendered review page), `/doc/raw` (source markdown) and `/doc/meta`
+(existence and mtime). `design/record-demo.mjs` re-records the GIF above by driving the real
+page; it needs Playwright and `ffmpeg`.
 
 ## Server commands
 
