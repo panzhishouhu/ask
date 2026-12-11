@@ -1,5 +1,7 @@
 # ask
 
+**English** | [简体中文](README.zh-CN.md)
+
 A skill for coding agents that turns a design interview into a local browser workflow:
 grill the topic with question cards, write the design document, review that document with
 Word-style annotations, and start implementation only after you explicitly confirm the
@@ -24,7 +26,8 @@ This fork renames the skill to `ask` and adds:
 
 - the post-finish document review page (`/doc`) with Word-style annotations, numbered
   anchors, and click-to-scroll;
-- the per-round review state machine and the explicit **确认文档并开始执行** confirmation;
+- the per-round review state machine and the explicit
+  **Confirm document and start implementation** confirmation;
 - the `doc-comments` and `start-development` actions, their server routes, and browser tests.
 
 ask is not affiliated with or endorsed by the original author. The original copyright
@@ -41,7 +44,7 @@ notice is retained in [LICENSE](LICENSE), and the original design history is kep
   ├─ 3. Review      /doc → select text → annotate → submit
   │                 AI revises the doc only and keeps listening
   │                 reload the new version, review again (repeat as needed)
-  └─ 4. Confirm     click 确认文档并开始执行
+  └─ 4. Confirm     click Confirm document and start implementation
                     → start-development action → AI implements the approved doc
 ```
 
@@ -52,9 +55,10 @@ Three rules keep the phases apart:
 - **The confirm button locks per review round.** After submitting annotations it stays
   disabled until a revised document version is loaded, so the user always reviews the
   changes before approving.
-- **Only an explicit confirmation starts development.** The page's **确认文档并开始执行**
-  button sends `start-development`; an explicit request in the terminal works too. It is also
-  the only action that ends the review listener: every annotation round returns to waiting.
+- **Only an explicit confirmation starts development.** The page's
+  **Confirm document and start implementation** button sends `start-development`; an explicit
+  request in the terminal works too. It is also the only action that ends the review
+  listener: every annotation round returns to waiting.
   Silence, an empty annotation round, or a finished-looking document does not.
 
 The design doc is the source of truth after confirmation. The agent implements the scope it
@@ -168,43 +172,43 @@ there is no decision log, no ratings table, and no rejected-options section.
 
 ### Review the document
 
-Once the document exists, a **打开设计文档** button appears in the header (and in the finished
-banner). It opens `/doc`, which renders the markdown — headings, lists, tables, code fences
-and call-stack code maps — as a readable page.
+Once the document exists, an **Open design document** button appears in the header (and in
+the finished banner). It opens `/doc`, which renders the markdown — headings, lists, tables,
+code fences and call-stack code maps — as a readable page.
 
 - Select text to add an annotation; edit or delete annotations in the right-hand panel.
 - Each annotation gets the same number in the text and in the panel. Click a card's number
   and the document scrolls that passage to 20% down from the top of the document area.
 - Annotations are kept in this browser (per session) across reloads.
-- When the file changes on disk, the viewer offers **加载最新版本**.
-- **提交批注给 AI** sends the drafts as one `doc-comments` action carrying each comment's
-  section, quote, surrounding context and character offsets.
+- When the file changes on disk, the viewer offers **Load latest version**.
+- **Submit annotations to AI** sends the drafts as one `doc-comments` action carrying each
+  comment's section, quote, surrounding context and character offsets.
 
 Submitting annotations does **not** start development: the agent only revises the document.
-The **确认文档并开始执行** button locks after an annotation round and stays locked until a
-revised document version is loaded; refresh, review the changes, and add another round or
-confirm.
+The **Confirm document and start implementation** button locks after an annotation round
+and stays locked until a revised document version is loaded; refresh, review the changes,
+and add another round or confirm.
 
 The agent stays in the listening loop through the review, so submitting annotations does not
-need a manual resume. Only the page's **确认文档并开始执行** action ends that loop; every
-annotation round, page refresh, empty annotation list, and wait timeout keeps the agent
-listening. If it was stopped, crashed, or its turn ended early, the actions queue: run
-`/ask review` to pick the finished session back up, replay the queued actions, revise the
-document, and keep the page server up.
+need a manual resume. Only the page's **Confirm document and start implementation** action
+ends that loop; every annotation round, page refresh, empty annotation list, and wait timeout
+keeps the agent listening. If it was stopped, crashed, or its turn ended early, the actions
+queue: run `/ask review` to pick the finished session back up, replay the queued actions,
+revise the document, and keep the page server up.
 
 ### Confirm and start development
 
-When the review is done and no draft annotations remain, click **确认文档并开始执行**. The
-page sends:
+When the review is done and no draft annotations remain, click
+**Confirm document and start implementation**. The page sends:
 
 ```json
 { "actions": [{ "type": "start-development", "doc": "docs/<topic>-design.md" }] }
 ```
 
 Only then does the agent implement the confirmed document, and this is the only signal that
-ends the review listener. After the click the button reads **已提交执行指令**, and adding or
-submitting annotations is closed. If the agent was stopped, the action queues and the next
-`/ask review` replays it.
+ends the review listener. After the click the button reads **Start command submitted**, and
+adding or submitting annotations is closed. If the agent was stopped, the action queues and
+the next `/ask review` replays it.
 
 ### Resume and queue status
 
@@ -257,9 +261,9 @@ The confirm button is gated in the browser:
 | State | Button |
 |---|---|
 | Draft annotations exist | Disabled (unsubmitted comments) |
-| Annotations submitted, waiting for the revised doc | Disabled — **等待文档更新后再确认** |
-| Revised document loaded, no drafts | Enabled — **确认文档并开始执行** |
-| Confirmation sent | Disabled — **已提交执行指令**; annotation input closed |
+| Annotations submitted, waiting for the revised doc | Disabled — **Waiting for the revised document** |
+| Revised document loaded, no drafts | Enabled — **Confirm document and start implementation** |
+| Confirmation sent | Disabled — **Start command submitted**; annotation input closed |
 
 ## Files
 
