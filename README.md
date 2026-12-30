@@ -24,7 +24,7 @@ harness originate from that project.
 
 This fork renames the skill to `ask` and adds:
 
-- the post-finish document review page (`/doc`) with Word-style annotations, numbered
+- the post-finish document review view in the single shell (opened from **设计文档**, direct `/doc` links 302-redirect to `/?view=doc`) with Word-style annotations, numbered
   anchors, and click-to-scroll;
 - the per-round review state machine and the explicit
   **Confirm document and start implementation** confirmation;
@@ -41,25 +41,28 @@ notice is retained in [LICENSE](LICENSE), and the original design history is kep
   │
   ├─ 1. Interview   questions, recommendations, threads, Visualize
   ├─ 2. Finish      writes docs/<slug>-design.md; page server and listener stay up
-  ├─ 3. Review      /doc → select text → annotate → submit
-  │                 AI revises the doc only and keeps listening
+  ├─ 3. Review      设计文档 tab (/doc → 302 → /?view=doc) → select text → annotate → submit
+  │                 AI revises clear annotations only and grills ambiguous ones
+  │                 (grill-me style: recommendation first, then one question at a time)
   │                 reload the new version, review again (repeat as needed)
   └─ 4. Confirm     click Confirm document and start implementation
-                    → start-development action → AI implements the approved doc
+                    → start-development action → stop the ask background server
+                    → AI implements the approved doc
 ```
 
 Three rules keep the phases apart:
 
 - **Annotations only revise the document.** A `doc-comments` send never starts coding, even
-  if every comment is small or the annotation list is empty afterwards.
+  if every comment is small or the annotation list is empty afterwards; unclear annotations
+  produce interactive review questions instead of guesses.
 - **The confirm button locks per review round.** After submitting annotations it stays
-  disabled until a revised document version is loaded, so the user always reviews the
-  changes before approving.
+  disabled until a revised document version is loaded and no review question is open, so the
+  user always resolves ambiguities and reviews the changes before approving.
 - **Only an explicit confirmation starts development.** The page's
   **Confirm document and start implementation** button sends `start-development`; an explicit
   request in the terminal works too. It is also the only action that ends the review
-  listener: every annotation round returns to waiting.
-  Silence, an empty annotation round, or a finished-looking document does not.
+  listener and stops the ask background server: every annotation round and review answer
+  returns to waiting. Silence, an empty annotation round, or a finished-looking document does not.
 
 The design doc is the source of truth after confirmation. The agent implements the scope it
 names, runs the project's tests, and reports what changed.
@@ -115,26 +118,11 @@ Click an option (the recommended one is outlined) or write free text. A card mar
 discussion in the right-hand panel; use **Defer** and **Reopen** on a card when you want to.
 Staged actions and typed drafts survive a reload.
 
-**Send N to Agent** (⌘↩) ships staged actions together with text left in any question's
-discussion or the visual feedback box, including questions you navigated away from. These
-notes count toward the Send total and can enable Send on their own. A free-text answer is
-sent only once staged (**Stage text**, or ⌘↩ in its box); until then it stays in its box,
-does not count toward Send, and the footer names the question in a warning. If sending
-fails, carried notes remain staged and removable.
+**发送 (N)** (the **Send** button; Ctrl/⌘ + Enter in a text box sends in one press) ships staged option/defer/reopen actions together with any typed text in free-answer boxes, discussion boxes, and the visual feedback box, including questions you navigated away from. Non-empty boxes count automatically toward the Send total — there is no separate "Stage text" step — and clear only after the server accepts the Send. If sending fails, text stays in its box.
 
-**Explore deeper** next to a question's title goes to the agent the moment you click it; the
-pros and cons table for that question's options appears in the discussion panel when the
-agent is done.
+The **深入分析** (Explore) button next to a question's title goes to the agent the moment you click it; the pros and cons table for that question's options appears in the discussion panel when the agent is done.
 
-New questions say how much attention they deserve: an **importance level** (Skim, Check,
-Decide carefully, or Your call) with a one-line reason; **Levels** in the header explains
-them. The question list puts Decide carefully and Your call first within each round and
-labels only those two. Under each option a row of chips rates it on user experience,
-technical correctness, risk, and cost (green good, yellow mixed, red poor), so the
-trade-offs read at a glance; the agent swaps in its own axes at the start only when those
-clearly do not fit the topic. A Your-call question is taste, so it shows the agent's
-**My lean** and no chips. Older questions without a level show no pill; **Levels** is hidden
-when no question has a level.
+New questions say how much attention they deserve: a Chinese **importance level** (可略读 / 检查一下 / 仔细决定 / 你来定) with a one-line reason; **级别与评分** in the header explains the levels with a rating legend. The question list puts careful and yours first within each round and labels only those two. Under each option a row of chips pairs a short axis label with a word rating (e.g. 体验好 / 风险差) in addition to green/yellow/red tints, so ratings never rely on color alone; the agent swaps in its own axes at the start only when those clearly do not fit the topic. A yours question is taste, so it shows the agent's **我的倾向** (lean) and no chips. The level pill, **级别与评分**, and the **术语** (terms) button hide when a session has no levels or terms.
 
 ### Visualize
 
@@ -147,22 +135,23 @@ recommendations and marked "assumed".
 Feedback you add there ships with your next Send and redraws it; a note that contradicts an
 answered question reopens that question rather than silently changing your answer. Ordinary
 answers and question discussions do not regenerate the visual or delay the next round.
-When decisions change what it shows, it is marked **Out of date**; click **Regenerate** to
+When decisions change what it shows, it is marked stale (内容已过期); click **重新生成** to
 include the latest decisions. Each redraw has a version number and a one-line change note.
 
-**Use subagent** is checked by default: the agent briefs a subagent so hundreds of lines of
-markup stay out of the interview's context. The draw runs in the background, so Send keeps
-working while it is drawn. Once the grilling is done, untick it to let the agent draw inline
-in its own turn, which is faster at the cost of the markup landing in its context. The
-checkbox hides when the grill is finished. Finish reconciles and copies the final visual
-next to the design doc as `docs/<topic>-visual.html`.
+The **使用子智能体绘制** (Use subagent) checkbox lives inside the header gear (⚙) menu and is
+checked by default: the agent briefs a subagent so hundreds of lines of markup stay out of
+the interview's context. The draw runs in the background, so Send keeps working while it
+is drawn. Once the grilling is done, untick it to let the agent draw inline in its own
+turn, which is faster at the cost of the markup landing in its context. The gear menu
+hides when the grill is finished. Finish reconciles and copies the final visual next to
+the design doc as `docs/<topic>-visual.html`.
 
 ### Finish
 
-**Finish grill** sends at once (after an inline confirm), including the same pending items
+**完成访谈** (Finish interview) sends (after an inline confirm dialog), including the same pending items
 as Send. The agent writes the design doc to the path shown in the header (default
 `docs/<topic>-design.md` in your project) and keeps **the page server and the listening
-loop running** so the document can be reviewed at `/doc`.
+loop running** so the document can be reviewed in the page.
 
 The document is a self-contained development plan — summary, terms, background,
 implementation plan, risks and open questions. When the plan changes code, the
@@ -172,43 +161,62 @@ there is no decision log, no ratings table, and no rejected-options section.
 
 ### Review the document
 
-Once the document exists, an **Open design document** button appears in the header (and in
-the finished banner). It opens `/doc`, which renders the markdown — headings, lists, tables,
-code fences and call-stack code maps — as a readable page.
+Once the interview finishes, a clean **review overview** card takes over the main area (hiding the discussion aside and the duplicate green banner; the unified footer stays as the review action bar), with **审阅设计文档 →** (Review design doc), an optional visual button, and read-only history access.
 
-- Select text to add an annotation; edit or delete annotations in the right-hand panel.
-- Each annotation gets the same number in the text and in the panel. Click a card's number
-  and the document scrolls that passage to 20% down from the top of the document area.
+Everything lives in **one single-shell page** (`page.html`, no document iframe):
+
+- Persistent **访谈问答 / 问答记录** and **设计文档** tabs sit in the header next to the topic; switching tabs (or pressing Esc in the document view when no overlay is open, or clicking browser **Back**) swaps the middle canvas and the left rail in place. DOM nodes are kept alive, so question scroll, draft text and document scroll survive view switches. Browser **Back/Forward** works between views, and the URL carries `#doc` or `?view=doc` (preserving any `t` LAN token).
+- Direct links to `/doc` **302-redirect** to `/?view=doc` (preserving `t`). In-place document refreshes read JSON from **`/doc/fragment`** rather than reloading a separate page.
+- In the **设计文档** view the left rail becomes the **table of contents** (h1–h4 with active-section highlight; on desktop always shown, on narrow screens opened from **☰ 目录**). The header **更多** menu holds raw-markdown and reload actions.
+- The right rail keeps **AI 待你回答** (open review questions from `review.questions`) visible **across views**: you can read or answer a review follow-up even while looking at interview questions, and its **关联 QN** button jumps straight to the linked interview question. Once you jumped from a review card, **回到文档段落 / 回到文档对应段落** brings you back to the remembered document scroll position.
+- The bottom bar shows **one primary interview/review action set at a time**: **发送 (N)** for interview items; **提交 N 条批注给 AI** when draft annotations exist; otherwise **确认文档并开始执行** (with a hint line explaining any lock reason).
+
+Markdown — headings, lists, tables, code fences and call-stack code maps — renders as a readable page with these behaviors:
+
+- A left-hand **table of contents** lists h1–h4 headings with active-section highlighting; on desktop it is always visible (no dead toggle button). On narrow screens it opens from **☰ 目录**.
+- The top bar stays minimal: back, title/path, listener status pill, narrow-screen TOC button, and a **更多** menu holding raw-markdown and refresh actions.
+- Select text to add an annotation; draft cards can be edited or deleted. **Submitted cards have no edit/delete buttons.** Clicking a card's number or quote locates the passage without re-opening the selection toolbar, and unanchored cards show **锚点已失效**.
 - Annotations are kept in this browser (per session) across reloads.
-- When the file changes on disk, the viewer offers **Load latest version**.
-- **Submit annotations to AI** sends the drafts as one `doc-comments` action carrying each
-  comment's section, quote, surrounding context and character offsets.
+- When the file changes on disk, the page **reloads it in place automatically** if nothing is half-typed (preserving scroll position and showing a toast). When a composer or inline edit is open, it offers **加载最新版本**, which reloads in place while preserving your typed text.
+- **提交 N 条批注给 AI** (Submit annotations) sends the drafts as one `doc-comments` action carrying each comment's section, quote, surrounding context and character offsets.
+- Clear annotations are applied directly. For ambiguous annotations the agent follows the **grill-me** method: it gives a recommended answer first, then asks in an **AI 追问** panel (clickable options, quote click-to-highlight-locate, or free reply with Ctrl/⌘ + Enter). The confirm button stays locked until open questions, pending replies, and reopened interview questions clear.
 
-Submitting annotations does **not** start development: the agent only revises the document.
-The **Confirm document and start implementation** button locks after an annotation round
-and stays locked until a revised document version is loaded; refresh, review the changes,
-and add another round or confirm.
+#### Reconciling a settled interview answer (explicit reopen)
 
-The agent stays in the listening loop through the review, so submitting annotations does not
-need a manual resume. Only the page's **Confirm document and start implementation** action
-ends that loop; every annotation round, page refresh, empty annotation list, and wait timeout
-keeps the agent listening. If it was stopped, crashed, or its turn ended early, the actions
-queue: run `/ask review` to pick the finished session back up, replay the queued actions,
-revise the document, and keep the page server up.
+Interview answers and the document can disagree (for example, Q2 chose dynamic weights while a later document annotation suggests fixed weights). After Finish every question is read-only **by default**, so nothing silently rewrites a settled decision:
+
+1. On a read-only interview card (or via a review question's **关联 QN** button) click **重新讨论此问题** and press **发送给 AI**. The page sends `{ "q": "q2", "type": "reopen" }`.
+2. The agent sets that question to `status: "reopened"`, deletes its old `answer` (`answer: null` in the patch), and **leaves `finished` set**. Only reopened questions unlock their options, text box and discussion composer — every other answered question stays read-only.
+3. While any question has `status: "reopened"`, **确认文档并开始执行** stays disabled with the reason shown.
+4. The user picks a new answer (or types one) and sends `answer`. The agent updates `questions[].answer` (`status: "answered"`) **and edits the matching passage of the design document in the same turn**, saving it so mtime advances and the document view reloads the new version. The question becomes read-only again and confirmation unlocks once nothing else is pending.
+
+Submitting annotations does **not** start development: the agent only revises the document
+and grills unclear annotations. **确认文档并开始执行** locks after an annotation round
+and stays locked until a revised document version is loaded and no review question or
+pending answer remains.
+
+The agent stays in the listening loop through the review, so submitting annotations or
+answers does not need a manual resume. Only the page's **确认文档并开始执行** action ends that loop; every annotation round, review answer, page refresh,
+empty annotation list, and wait timeout keeps the agent listening. If it was stopped,
+crashed, or its turn ended early, the actions queue: run `/ask review` to pick the finished
+session back up, replay the queued actions, revise the document, and keep the page server up.
 
 ### Confirm and start development
 
-When the review is done and no draft annotations remain, click
-**Confirm document and start implementation**. The page sends:
+When the review is done and no draft annotations remain, click **确认文档并开始执行**
+and confirm in the two-step modal. The page sends:
 
 ```json
 { "actions": [{ "type": "start-development", "doc": "docs/<topic>-design.md" }] }
 ```
 
-Only then does the agent implement the confirmed document, and this is the only signal that
-ends the review listener. After the click the button reads **Start command submitted**, and
-adding or submitting annotations is closed. If the agent was stopped, the action queues and
-the next `/ask review` replays it.
+Only then does the agent implement the confirmed document. This is the only signal that ends
+the review listener and **immediately stops the ask background server** (the detached page
+server started by `serve --detach` and any `wait` listener), via `server.mjs stop`. After sending the button reads **已提交执行指令**, and adding or submitting annotations is closed. If the agent was stopped, the action queues and the next `/ask review` replays it.
+
+### Local demo mode (`--demo-ai`)
+
+To click through the full loop without a real agent listening, start `serve` with `--demo-ai` (works with `--detach`). A built-in simulator consumes new sends: it briefly marks `agent.status` as `working`, updates the document/questions, and advances `agent.handled`, while status pills show **演示模式**. `doc-answer` marks the review question answered and appends a confirmation note near its quote; `doc-comments` appends a revision note to the referenced passage **while keeping the original quoted text** so existing anchors still resolve (and a very short/vague comment can spawn one sample follow-up when none is open). `reopen` sets that question to `reopened` and clears its answer without touching `finished`, and a subsequent `answer` on it also appends a sync note to the document so mtime advances. `start-development` only records a confirmation timestamp — it never starts real development or stops the server. Events already in `events.jsonl` at startup are treated as history (`handled` is aligned to `lastSeq`), so pre-seeded demo questions stay open for a visitor to click.
 
 ### Resume and queue status
 
@@ -222,15 +230,15 @@ If the agent crashed or was closed, sends made in the meantime are replayed on r
 the page tab you still have open reconnects on its own. Resume does not open a second tab; if
 you closed yours, open the URL the agent prints.
 
-An unfinished, reachable page shows **No agent is listening · sends will queue until it
-resumes** with a hollow amber dot when listener information confirms inactivity and the
-agent is not marked as working. A send then reads **Sent #N · queued until an agent
-listens**. The warning is hidden when listener information is unavailable; its absence alone
-does not guarantee that an agent is listening.
+An unfinished, reachable page shows **AI 未监听 · 发送将排队等待恢复** ("No agent is
+listening · sends will queue") with a hollow amber dot when listener information confirms
+inactivity and the agent is not marked as working. A send then reads **已发送 #N · 排队等待 AI**.
+The warning is hidden when listener information is unavailable; its absence alone does not
+guarantee that an agent is listening.
 
 ## Review protocol
 
-The review page and the agent exchange two actions through the normal Send channel:
+The document review view and the agent exchange these actions through the normal Send channel (plus ordinary `reopen` / `answer` actions for post-finish interview reconciliation):
 
 ```json
 { "type": "doc-comments", "doc": "docs/x-design.md", "comments": [
@@ -243,27 +251,44 @@ The review page and the agent exchange two actions through the normal Send chann
 - `section` — nearest heading; `quote` — the selected rendered text; `prefix`/`suffix` —
   about 60 characters of context; `start`/`end` — character offsets in the rendered
   document.
-- The agent locates the passage, edits only that part of the source, and keeps everything
-  else. It writes the file even when no text changed so the viewer can unlock the next
-  round.
-- `doc-comments` never changes questions, answers, or `finished`, and never starts coding.
+- The agent locates the passage. When the marked content and requested change are clear, it
+  edits only that part of the source and keeps everything else. It writes the file even when
+  no text changed so the viewer can unlock the next round.
+- When an annotation is unclear, the agent posts one grill-me-style review question into
+  `state.review.questions` (recommendation first, then the question), instead of guessing.
+- `doc-comments` by itself never changes interview questions, answers, or `finished`, and never
+  starts coding. Post-finish changes to a settled interview answer go through explicit `reopen`
+  (sets `status: "reopened"`, `answer: null`, keeps `finished`) followed by `answer` (updates the
+  interview answer and syncs the document passage in the same turn).
+
+The agent publishes a review question by patching `state.review.questions` (optionally with `"q": "q2"` to link an interview question); the single-shell page polls `/state` and sends the user's reply as:
+
+```json
+{ "type": "doc-answer", "id": "rq1", "answer": "the user's answer" }
+```
+
+- Only one question is `open` at a time; the agent applies the resolved change, marks it
+  `answered`, and raises the next unclear annotation if any.
+- `doc-answer` never starts coding.
 
 ```json
 { "type": "start-development", "doc": "docs/x-design.md" }
 ```
 
 - `start-development` is the only action that starts implementation from the review page.
-- The agent implements the document's scope, runs the project's tests, and reports what
-  changed and what was verified.
+- The agent stops the ask background server right away (`server.mjs stop`), implements the
+  document's scope, runs the project's tests, and reports what changed and what was verified.
 
 The confirm button is gated in the browser:
 
 | State | Button |
 |---|---|
-| Draft annotations exist | Disabled (unsubmitted comments) |
-| Annotations submitted, waiting for the revised doc | Disabled — **Waiting for the revised document** |
-| Revised document loaded, no drafts | Enabled — **Confirm document and start implementation** |
-| Confirmation sent | Disabled — **Start command submitted**; annotation input closed |
+| Draft annotations exist | Primary button switches to **提交 N 条批注给 AI** (Submit N comments); confirm button hidden, hint explains drafts must be sent first |
+| Annotations submitted, waiting for the revised doc | Disabled — hint says AI is revising and the new version will load automatically, or **等待文档更新…** |
+| AI review question open or reply pending | Disabled — hint shows how many review questions remain or that the AI is processing the reply |
+| Interview question reopened after Finish | Disabled — hint reports reopened question count until re-answered and synced to the doc |
+| Revised document loaded, no drafts, no open question | Enabled — **确认文档并开始执行** (opens a two-step confirmation dialog) |
+| Confirmation sent | Disabled — **已提交执行指令**; annotation input closed, ask server stopped (server stays up in `--demo-ai` mode) |
 
 ## Files
 
@@ -273,7 +298,7 @@ Session state lives outside your repo, so there is nothing to gitignore:
 ~/.ask/
   ui.json        global UI prefs shared by every grill (theme)
   sessions/<project-key>/<YYYYMMDD-HHMMSS>/
-    state.json     written only by the agent, through `patch` (questions, recommendations, threads, status)
+    state.json     written only by the agent, through `patch` (questions, recommendations, threads, status, review.questions)
     events.jsonl   appended only by the page, one line per Send
     server.json    url, port and pid of the running server
     listener.json  heartbeat written by a running `wait`
@@ -285,25 +310,28 @@ Session state lives outside your repo, so there is nothing to gitignore:
 every worktree of a repo sees the same sessions; outside git it is the working directory.
 `ASK_HOME` overrides `~/.ask`.
 
-In this repo: `server.mjs` (the server and CLI), `page.html` (the interview page),
-`doc.html` (the document-review page), `markdown.mjs` + `markdown-doc.mjs` (inline and block
+In this repo: `server.mjs` (the server and CLI), `page.html` (the unified interview +
+document-review shell), `markdown.mjs` + `markdown-doc.mjs` (inline and block
 markdown, including the `callstack` code-map renderer), `SKILL.md` (the prompt the agent
 follows), `test/`, and `design/` + `docs/design.md` (how it was designed). The document
-routes are `/doc` (rendered review page), `/doc/raw` (source markdown) and `/doc/meta`
-(existence and mtime). `design/record-demo.mjs` re-records the GIF above by driving the real
+routes are `/` (single shell with server-injected `BOOT` document HTML/path/mtime/session),
+`/doc` (302 redirect to `/?view=doc`, preserving `t`), `/doc/fragment` (JSON `{ session,
+exists, path, title, mtimeMs, html }` for in-place reloads), `/doc/raw` (source markdown) and
+`/doc/meta` (existence and mtime). `doc.html` has been retired and removed. `design/record-demo.mjs` re-records the GIF above by driving the real
 page; it needs Playwright and `ffmpeg`.
 
 ## Server commands
 
 ```
 node server.mjs new      --topic T [--doc P]                  create a session, print its folder
-node server.mjs serve    --session DIR [--port N] [--host ADDR | --lan] [--open | --open-command P] [--detach]
+node server.mjs serve    --session DIR [--port N] [--host ADDR | --lan] [--open | --open-command P] [--detach] [--demo-ai]
                                                           serve the page; print one line per Send
-                                                          (--detach: in the background, output in serve.log)
+                                                          (--detach: in the background, output in serve.log; --demo-ai: built-in mock AI loop)
 node server.mjs sessions [--all]                               list this project's sessions
 node server.mjs pending  --session DIR                         print sends past agent.handled
 node server.mjs wait     --session DIR [--after N] [--timeout S]  block until the next send (exit 3 on timeout)
 node server.mjs url      --session DIR [--timeout S] [--all]   print the running server's url (--all adds the LAN URL)
+node server.mjs stop     --session DIR                         stop the running server for this session (verifies pid and session), clear listener.json
 node server.mjs patch    --session DIR [--file P]              apply a JSON patch (stdin or P) to state.json
 ```
 
@@ -357,20 +385,24 @@ PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/manual
 PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/subagent-toggle.e2e.mjs
 PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/listener.e2e.mjs
 PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/doc-review.e2e.mjs
+PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/unified-review.e2e.mjs
 ```
 
 The browser checks need Playwright with Chromium; point `PLAYWRIGHT_PKG` at an existing
 install or run them with `@playwright/test` installed next to the repo. They start a real
 server on a throwaway session:
 
-- `page.e2e.mjs` — staging, reload, send, working state, server restart, finished state.
+- `page.e2e.mjs` — auto-included text drafts, reload, send, working state, server restart, finished overview.
+- `unified-review.e2e.mjs` — single-shell view tabs without a document iframe, cross-view review follow-up queue and linked-question jump, explicit reopen loop keeping `finished` and syncing the doc, anchor-preserving return, single Esc priority, and legacy localStorage draft compatibility.
 - `manual-visual.e2e.mjs` — explicit regeneration and sandbox isolation.
 - `subagent-toggle.e2e.mjs` — both drawing modes, the choice at Send time, persistence.
-- `listener.e2e.mjs` — "No agent is listening" appearing, clearing, and returning.
-- `doc-review.e2e.mjs` — opens the doc from the interview page, renders block markdown,
+- `listener.e2e.mjs` — the "AI 未监听" indicator appearing, clearing, and returning.
+- `doc-review.e2e.mjs` — opens the doc from the interview overview, renders block markdown,
   selects text with the mouse, adds/edits/submits annotations, checks the `doc-comments`
-  payload, reloads, follows document updates, verifies the confirm button's lock/unlock
-  states, sends `start-development`, and blocks annotations after confirmation.
+  payload, reloads, verifies both auto in-place reload and manual reload preserving unsaved input, verifies the confirm lock/unlock
+  states and two-step confirm modal, sends `start-development`, and blocks annotations after confirmation.
+
+Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to point Playwright at an installed Chromium binary when the default browser download is absent.
 
 Set `ASK_EVIDENCE_DIR` to save screenshots and send evidence from these checks.
 

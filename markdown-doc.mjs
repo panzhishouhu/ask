@@ -1,4 +1,4 @@
-// Block markdown renderer for the design-document viewer (doc.html).
+// Block markdown renderer for the design-document review view in the unified shell (page.html).
 // Zero dependencies, no build step. Escapes first, then adds safe tags.
 // Only headings, lists, tables, blockquotes, fenced code, callstack code maps
 // and rules are recognised; inline formatting is delegated to markdown.mjs.

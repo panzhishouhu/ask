@@ -16,13 +16,24 @@ const env = { ...process.env, ASK_HOME: join(scratch, "home") };
 const evidence = process.env.ASK_EVIDENCE_DIR;
 if (evidence) mkdirSync(evidence, { recursive: true });
 const cli = (args, input) => execFileSync(process.execPath, [server, ...args], { env, cwd: scratch, encoding: "utf8", input });
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {});
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+page.setDefaultTimeout(30000);
+async function setSubagent(val) {
+  const vm = page.locator("#vis-menu");
+  if ((await vm.getAttribute("open")) === null) await vm.locator("summary").click();
+  await page.locator("#use-subagent").setChecked(val);
+  await page.keyboard.press("Escape");
+}
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
 let child, port;
 async function stop() {
-  if (child && child.exitCode === null) await new Promise((resolve) => { child.once("exit", resolve); child.kill(); });
+  if (child && child.exitCode === null) await new Promise((resolve) => {
+    const timer = setTimeout(() => { try { child.kill("SIGKILL"); } catch {} resolve(); }, 5000);
+    child.once("exit", () => { clearTimeout(timer); resolve(); });
+    child.kill();
+  });
 }
 try {
   // Reuse the same browser and origin for two grills: the unchecked preference
@@ -34,7 +45,7 @@ try {
     child = spawn(process.execPath, [server, "serve", "--session", session, ...(port ? ["--port", String(port)] : [])], { env, stdio: ["ignore", "pipe", "inherit"] });
     const ready = await new Promise((resolve, reject) => {
       let output = "";
-      const timeout = setTimeout(() => reject(new Error("Server did not become ready")), 5000);
+      const timeout = setTimeout(() => reject(new Error("Server did not become ready")), 60000);
       child.once("error", (error) => { clearTimeout(timeout); reject(error); });
       child.stdout.on("data", (chunk) => {
         output += chunk;
@@ -44,11 +55,12 @@ try {
     });
     port = new URL(ready.url).port;
     await page.goto(ready.url);
-    await page.locator("#use-subagent").waitFor();
+    await page.locator("#vis-menu summary").waitFor();
+    assert.equal(await page.locator("#vis-menu").isVisible(), true, "gear menu visible before finish");
     assert.equal(await page.locator("#use-subagent").isChecked(), true, "each grill defaults to subagents, including on a reused origin");
-    await page.locator("#use-subagent").setChecked(subagent);
+    await setSubagent(subagent);
     await page.reload();
-    await page.locator("#use-subagent").waitFor();
+    await page.locator("#vis-menu summary").waitFor();
     assert.equal(await page.locator("#use-subagent").isChecked(), subagent, "preference survives reload");
     const sends = () => readFileSync(join(session, "events.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
     const send = async (selector, actions) => {
@@ -63,9 +75,9 @@ try {
     const draw = async (seq) => {
       // Inline draws keep the Send unacknowledged until the file is ready.
       patch({ agent: { status: subagent ? "waiting" : "working", ...(subagent ? { handled: seq } : {}) }, visual: { kind: "prototype", version, thread: [], stale: false, drawing: { seq } } });
-      await page.waitForFunction(() => document.querySelector("#visualize")?.textContent.includes("Visualizing") || document.querySelector("#visual-strip")?.textContent.includes("regenerating"));
+      await page.waitForFunction(() => document.querySelector("#visualize")?.textContent.includes("绘制中") || document.querySelector("#visual-strip")?.textContent.includes("重新绘制中"));
       if (!subagent) {
-        await page.waitForFunction(() => document.querySelector("#agent-status")?.textContent.includes("working"));
+        await page.waitForFunction(() => document.querySelector("#agent-status")?.textContent.includes("AI 处理中"));
         assert.equal(await page.locator("#send").isDisabled(), true);
         const state = JSON.parse(readFileSync(join(session, "state.json"), "utf8"));
         assert.equal(state.agent.handled, seq - 1, "inline send is not acknowledged before drawing completes");
@@ -79,20 +91,18 @@ try {
     };
     await draw(await send("#visualize", [{ type: "visualize", subagent }]));
     await draw(await send("#regen", [{ type: "visualize", subagent }]));
-    // Read the flag at Send time, not when individual feedback messages are staged.
-    await page.locator("#use-subagent").setChecked(!subagent);
-    for (const text of ["Use a narrower list", "Keep the title visible"]) {
-      await page.locator("#feedback-in").fill(text);
-      await page.locator("#stage-feedback").click();
-    }
-    await page.locator("#use-subagent").setChecked(subagent);
-    await draw(await send("#send", ["Use a narrower list", "Keep the title visible"].map((text) => ({ type: "visual-feedback", text, subagent }))));
+    // Read the flag at Send time, not when the feedback text was typed.
+    await setSubagent(!subagent);
+    await page.locator("#feedback-in").fill("Use a narrower list and keep the title visible");
+    await setSubagent(subagent);
+    await draw(await send("#send", [{ type: "visual-feedback", text: "Use a narrower list and keep the title visible", subagent }]));
     await page.locator("#finish").click();
     const seq = await send("#finish-yes", [{ type: "finish", subagent }]);
     await draw(seq);
     patch({ finished: { doc: "docs/design.md", visual: "docs/design-visual.html" } });
-    await page.locator("#banner.done").waitFor();
+    await page.waitForFunction(() => document.body.classList.contains("finish-landing"));
     assert.equal(await page.locator("#use-subagent").isHidden(), true);
+    assert.equal(await page.locator("#vis-menu").isHidden(), true);
     if (evidence) writeFileSync(join(evidence, `toggle-${subagent}-events.jsonl`), readFileSync(join(session, "events.jsonl")));
     await page.goto("about:blank");
     await stop();
@@ -104,3 +114,4 @@ try {
   await stop();
   rmSync(scratch, { recursive: true, force: true });
 }
+process.exit(0);

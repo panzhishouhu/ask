@@ -1,16 +1,20 @@
 <!doctype html>
-<html lang="en" data-theme="__GRILL_THEME__">
+<html lang="zh-CN" data-theme="__GRILL_THEME__">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>grill</title>
+<link rel="icon" href="data:," />
+<title>ask</title>
 <style>
   :root {
     color-scheme: light dark;
     --bg: light-dark(#f7f4ee, #16130f); --panel: light-dark(#ffffff, #1e1a15); --ink: light-dark(#1f1c18, #ece7dd);
     --ink-2: light-dark(#625b51, #b3aa9c); --ink-3: light-dark(#9a9285, #7d7568); --rule: light-dark(#e6e0d4, #322c24); --hover: light-dark(#efebe3, #2a241d);
     --accent: light-dark(#9a3a26, #d9d1c3); --ok: light-dark(#3d6b4a, #7fb08d); --ok-soft: light-dark(#e3eee5, #1f2b22); --ok-deep: light-dark(#2f5a3b, #6ea07c); --ok-pulse: light-dark(#7fb08d, #a9d6b6);
-    --stage: light-dark(#b8791f, #d9a441); --stage-soft: light-dark(#f8ecd2, #2e2616); --warn-soft: light-dark(#fbe9e4, #38211b);
+    --stage-soft: light-dark(#f8ecd2, #2e2616); --warn-soft: light-dark(#fbe9e4, #38211b);
+    --paper: light-dark(#fffefb, #201c17); --mono: "SF Mono", "Cascadia Code", Consolas, monospace;
+    --hl: light-dark(#f7e2a6, #6b5a1f); --hl-active: light-dark(#f2c94c, #957722);
+    --danger: light-dark(#a33a2b, #e0785c); --stage-ink: light-dark(#7c5410, #f6dcae); --ok-ink: light-dark(#2f5a3c, #b7dcc1); --danger-ink: light-dark(#8a2f22, #f0a08c);
     /* Text and ticks on an --accent or --ok fill. Those fills turn light in the dark theme, where white on them drops to 3:1 and below. */
     --on-fill: light-dark(#ffffff, #16130f);
     /* Importance levels and rating chips. In the dark theme the accent is a neutral off-white, so
@@ -42,11 +46,28 @@
 
   header { grid-row: 2; grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; padding: 12px 24px; border-bottom: 1px solid var(--rule); background: var(--panel); position: relative; }
   header h1 { font-family: var(--serif); font-weight: 500; font-size: 20px; margin: 0; }
-  header .path { color: var(--ink-3); font-size: 13px; }
+  header .path { color: var(--ink-3); font-size: 12px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   header .doc-open { display: inline-flex; align-items: center; gap: 5px; background: var(--accent); color: var(--on-fill); text-decoration: none; font-size: 12.5px; font-weight: 600; padding: 5px 11px; border-radius: 6px; border: 1px solid var(--accent); }
   header .doc-open:hover { filter: brightness(1.08); }
   header .doc-open[hidden] { display: none; }
   #banner .banner-doc { margin-left: 8px; background: var(--ok); color: var(--on-fill); padding: 3px 10px; border-radius: 5px; text-decoration: none; font-weight: 600; white-space: nowrap; }
+  /* Unified single-shell view tabs: questions <-> document in the same canvas. */
+  #view-tabs { display: inline-flex; align-items: center; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); padding: 2px; gap: 2px; flex-shrink: 0; }
+  #view-tabs button, #view-tabs a.doc-tab { border: 1px solid transparent; background: transparent; color: var(--ink-2); font-size: 12.5px; font-weight: 600; padding: 4px 11px; border-radius: 6px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; line-height: 1.5; }
+  #view-tabs button:hover, #view-tabs a.doc-tab:hover { color: var(--ink); background: var(--hover); border-color: transparent; }
+  #view-tabs button.active, #view-tabs a.doc-tab.active { background: var(--panel); color: var(--ink); border-color: var(--rule); }
+  #view-tabs a.doc-tab[hidden], #tab-questions[hidden] { display: none; }
+  .tab-badge { font-size: 11px; line-height: 1; padding: 3px 6px; border-radius: 999px; background: var(--stage-soft); color: var(--stage); border: 1px solid var(--stage-line); }
+  .tab-badge[hidden] { display: none; }
+  header .doc-open { background: transparent; color: var(--ink-2); border-color: transparent; padding: 4px 11px; }
+  #questions-canvas { min-height: 0; }
+  #questions-canvas[hidden] { display: none; }
+  #doc-view { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+  #doc-view[hidden] { display: none; }
+  #doc-view.doc-empty #doc-content { color: var(--ink-2); font-size: 15px; }
+  body.doc-open main { grid-column: 2; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  body.doc-open #more-menu { display: block; }
+  #more-menu[hidden], #toc-toggle[hidden] { display: none !important; }
   #intent { display: none; flex-basis: 100%; order: 10; font-size: 14px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #intent.show { display: block; }
   #intent.show.open { white-space: normal; }
@@ -69,14 +90,15 @@
   #theme-toggle[data-mode="system"] .i-system, #theme-toggle[data-mode="light"] .i-light, #theme-toggle[data-mode="dark"] .i-dark { display: block; }
   #visualize .spin { width: 9px; height: 9px; margin-right: 4px; }
   #visualize:disabled { background: var(--panel); border-color: var(--rule); color: var(--ink-3); }
-  #subagent-opt { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
-  #subagent-opt[hidden] { display: none; }
-  #subagent-opt input { margin: 0; accent-color: var(--accent); }
-  #subagent-opt label { cursor: pointer; }
-  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--ink-3); color: var(--ink-3); font: italic 600 10px/1 var(--serif); cursor: help; }
-  .info:hover, .info:focus { color: var(--ink); border-color: var(--ink); outline: none; }
-  .info::after { content: attr(data-tip); display: none; position: absolute; top: calc(100% + 8px); right: -8px; width: 260px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.08); color: var(--ink-2); font: 12px/1.45 system-ui, sans-serif; font-style: normal; white-space: normal; text-align: left; z-index: 6; }
-  .info:hover::after, .info:focus::after { display: block; }
+  .vis-menu { position: relative; }
+  .vis-menu[hidden] { display: none; }
+  .vis-menu summary { list-style: none; width: 30px; height: 29px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--rule); border-radius: 7px; background: var(--panel); color: var(--ink-2); cursor: pointer; font-size: 14px; }
+  .vis-menu summary::-webkit-details-marker { display: none; }
+  .vis-menu summary:hover, .vis-menu[open] summary { border-color: var(--ink-3); color: var(--ink); }
+  .vis-menu-pop { position: absolute; right: 0; top: calc(100% + 6px); width: 270px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.1); z-index: 7; font-size: 13px; }
+  .vis-menu-pop label { display: flex; align-items: center; gap: 7px; font-weight: 600; cursor: pointer; }
+  .vis-menu-pop input { accent-color: var(--accent); }
+  .vis-menu-pop p { margin: 8px 0 0; font-size: 12px; line-height: 1.55; color: var(--ink-2); }
   #terms { display: none; position: absolute; right: 24px; top: 100%; width: 420px; max-height: 60vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 16px; box-shadow: 0 8px 24px rgba(0,0,0,.08); z-index: 5; }
   #terms.show { display: block; }
   .term { padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14px; } .term:last-child { border-bottom: 0; }
@@ -106,12 +128,16 @@
   .item .mark { font-size: 11px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 4px; }
   .item .mark svg { width: 12px; height: 12px; }
   .mark.answered { color: var(--ok); } .mark.open, .mark.reopened { color: var(--accent); } .mark.staged { color: var(--stage); font-weight: 600; } .mark.pending { color: var(--stage); }
-  .item.updated .t::after { content: "updated"; font-size: 10px; color: var(--stage); margin-left: 6px; letter-spacing: .06em; text-transform: uppercase; }
+  .item.updated .t::after { content: "已更新"; font-size: 10px; color: var(--stage); margin-left: 6px; }
   nav .empty { padding: 20px; font-size: 13px; color: var(--ink-3); }
 
   /* Visualize view: the list and card columns give way to the visual; the right panel becomes its feedback. */
   #visual { grid-row: 3; grid-column: 1 / 3; display: none; grid-template-rows: auto 1fr; min-height: 0; background: var(--panel); }
   body.visualize #visual { display: grid; } body.visualize nav, body.visualize main { display: none; }
+  /* Post-finish overview has no per-question discussion, so hide the thread column and widen main. */
+  body.finish-landing main { grid-column: 2 / 4; }
+  body.finish-landing aside { display: none; }
+  body.finish-landing .finish-home { max-width: 820px; margin: 0 auto; padding-top: 24px; }
   #visual-strip { display: flex; align-items: center; gap: 14px; padding: 8px 24px; border-bottom: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); background: var(--bg); }
   #visual-strip .kind { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
   #visual-strip .ver { color: var(--ink-3); } #visual-strip .ver b { color: var(--ink-2); font-weight: 600; }
@@ -151,7 +177,8 @@
   .opt .tag { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: 2px; }
   .opt.lean { border-color: var(--taste); } .opt.lean .k, .opt.lean .tag { color: var(--taste); }
   .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-  .chip { font-size: 11.5px; line-height: 1; padding: 4px 8px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
+  .chip { font-size: 11px; line-height: 1; padding: 3.5px 7px; border-radius: 5px; border: 1px solid transparent; white-space: nowrap; }
+  .chip .v { font-weight: 600; margin-left: 3px; }
   .chip.g { background: var(--chip-g-bg); color: var(--chip-g-ink); border-color: var(--chip-g-line); }
   .chip.x { background: var(--chip-x-bg); color: var(--chip-x-ink); border-color: var(--chip-x-line); }
   .chip.p { background: var(--chip-p-bg); color: var(--chip-p-ink); border-color: var(--chip-p-line); }
@@ -169,7 +196,23 @@
   .why.lean b { color: var(--taste); } .note-taste { margin: 10px 0 0; font-size: 13px; color: var(--taste); }
   .staged-line { margin-top: 10px; font-size: 14px; color: var(--stage); } .staged-line a { color: var(--ink-3); font-size: 12px; margin-left: 8px; }
   .pending-line { margin-top: 10px; font-size: 14px; color: var(--stage); display: flex; align-items: center; gap: 8px; }
-  .answer-row { display: flex; gap: 8px; margin-top: 20px; align-items: flex-start; }
+  .answer-row { display: block; margin-top: 20px; }
+  .draft-hint { font-size: 12px; color: var(--ink-3); margin-top: 5px; }
+  .draft-free-line { display: flex; gap: 10px; align-items: center; }
+  .finish-home { max-width: 680px; margin-top: 12px; }
+  .finish-card { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 32px 34px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+  .finish-card .eyebrow { font-size: 12px; font-weight: 600; color: var(--ok); letter-spacing: .06em; }
+  .finish-card h2 { font-size: 27px; margin: 10px 0 12px; }
+  .finish-card p { color: var(--ink-2); line-height: 1.7; margin: 0 0 14px; }
+  .finish-card code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: var(--bg); border: 1px solid var(--rule); border-radius: 5px; padding: 2px 6px; }
+  .finish-stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 24px; }
+  .finish-stat { font-size: 12.5px; color: var(--ink-2); background: var(--bg); border: 1px solid var(--rule); border-radius: 999px; padding: 5px 12px; }
+  .finish-stat.warn { color: var(--stage); background: var(--stage-soft); border-color: var(--stage-line); }
+  .finish-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .finish-primary { background: var(--accent); color: var(--on-fill); border: 1px solid var(--accent); border-radius: 8px; padding: 10px 18px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .finish-secondary { background: var(--panel); color: var(--ink-2); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 15px; font-size: 13.5px; cursor: pointer; }
+  .finish-secondary:hover { border-color: var(--ink-3); color: var(--ink); }
+  .finish-readonly { margin-top: 14px; font-size: 12.5px; color: var(--ink-3); }
   .links { margin-top: 12px; font-size: 13px; display: flex; gap: 14px; } .links a { color: var(--ink-3); text-decoration: none; } .links a:hover { color: var(--accent); }
   textarea { width: 100%; min-height: 60px; font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); resize: vertical; color: var(--ink); }
   textarea:focus { outline: none; border-color: var(--ink-3); }
@@ -179,7 +222,7 @@
   button:disabled, button.primary:disabled { background: var(--ink-3); border-color: var(--ink-3); color: #fff; cursor: default; }
   main .empty { color: var(--ink-3); font-size: 14px; }
 
-  aside { grid-row: 3; grid-column: 3; border-left: 1px solid var(--rule); display: grid; grid-template-rows: auto 1fr auto; min-height: 0; }
+  aside { grid-row: 3; grid-column: 3; border-left: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
   aside .head { padding: 20px 22px 12px; }
   aside .head h3 { margin: 0; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
   aside .head .sub { font-family: var(--serif); font-size: 16px; margin-top: 4px; }
@@ -203,8 +246,11 @@
   .procon .pro li::marker { color: var(--ok); } .procon .con li::marker { color: var(--accent); }
   aside .compose { padding: 12px 22px 18px; border-top: 1px solid var(--rule); display: grid; gap: 8px; } aside .compose button { justify-self: end; }
 
-  footer { grid-row: 4; grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 12px 24px; border-top: 1px solid var(--rule); background: var(--panel); }
-  footer .staged-list { font-size: 13px; color: var(--ink-2); flex: 1; } footer .staged-list b { color: var(--stage); } footer .staged-list .sent { color: var(--stage); display: inline-flex; align-items: center; gap: 6px; }
+  footer { grid-row: 4; grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 24px; border-top: 1px solid var(--rule); background: var(--panel); }
+  footer[hidden] { display: none; }
+  footer .staged-list { font-size: 12.5px; color: var(--ink-2); flex: 1; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 200px; } footer .staged-list b { color: var(--stage); } footer .staged-list .sent { color: var(--stage); display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+  .staged-chip { font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--stage-line); background: var(--stage-soft); color: var(--ink-2); cursor: pointer; }
+  .staged-chip:hover { border-color: var(--stage); color: var(--ink); }
   #finish.ready { background: var(--ok); border-color: var(--ok); color: var(--on-fill); font-weight: 600; animation: ready 1.2s ease-in-out infinite; }
   #finish.ready:hover { background: var(--ok-deep); border-color: var(--ok-deep); }
   /* The inline confirm keeps the green so the eye stays on it, but stops blinking:
@@ -213,7 +259,9 @@
   #finish-yes.ready:hover { background: var(--ok-deep); border-color: var(--ok-deep); }
   @keyframes ready { 0%, 100% { background-color: var(--ok); border-color: var(--ok); } 50% { background-color: var(--ok-pulse); border-color: var(--ok-pulse); } }
   footer .hint { font-size: 12px; color: var(--ink-3); } footer .warn { font-size: 12px; color: var(--accent); }
-  footer .confirm { font-size: 13px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; }
+  footer .confirm { position: fixed; right: 24px; bottom: 66px; z-index: 8; max-width: min(460px, calc(100vw - 32px)); background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.14); padding: 14px 16px; font-size: 13px; color: var(--ink); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; line-height: 1.6; }
+  footer .confirm-btns { display: flex; gap: 8px; align-self: flex-end; }
+  aside .compose .draft-hint { margin: 0; }
   #finish:disabled { background: var(--panel); border-color: var(--rule); color: var(--ink-3); animation: none; } #finish .spin { margin-right: 4px; }
 
   /* Narrow screens. The desktop layout is three fixed columns (260px / flexible
@@ -224,7 +272,7 @@
      that width already fits. */
   @media (max-width: 760px) {
     body { grid-template-columns: 1fr; grid-template-rows: none; height: auto; min-height: 100vh; }
-    #banner, header, nav, main, #visual, aside, footer { grid-column: 1 / -1; grid-row: auto; }
+    #banner, header, nav, main, #visual, aside, footer, body.finish-landing main { grid-column: 1 / -1; grid-row: auto; }
 
     /* buttons carry white-space:nowrap; without wrapping they shove the
        status text past the right edge */
@@ -275,47 +323,353 @@
     .dot.working { animation-duration: 2.4s !important; animation-iteration-count: infinite !important; }
     #finish.ready { animation-duration: 2.4s !important; animation-iteration-count: infinite !important; }
   }
+
+  #review-hint { font-size: 12px; line-height: 1.45; color: var(--ink-2); flex: 1 1 200px; min-width: 160px; }
+  #review-hint[hidden] { display: none; }
+  #send[hidden], #submit-anns[hidden], #approve-doc[hidden], #finish-area[hidden] { display: none !important; }
+  #approve-doc.approve { background: var(--ok); border-color: var(--ok); color: var(--on-fill); }
+  #approve-doc.approve.approved { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); opacity: 1; }
+  #aside-question, #aside-visual { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  #aside-question[hidden], #aside-visual[hidden], #aside-doc[hidden], #aside-pending[hidden] { display: none; }
+  #aside-question .head, #aside-visual .head, #aside-question .compose, #aside-visual .compose { flex-shrink: 0; }
+  #aside-question .msgs, #aside-visual .msgs { flex: 1; overflow-y: auto; min-height: 0; }
+  #aside-doc { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  #aside-pending { flex-shrink: 0; max-height: 44%; overflow-y: auto; background: var(--stage-soft); border-bottom: 1px solid var(--stage-line); }
+  #aside-pending .pending-ask-box { padding: 12px 14px; }
+  #aside-pending .ask-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; gap: 8px; }
+  #aside-pending h2 { font-size: 13px; font-weight: 600; margin: 0; color: var(--stage); }
+  #aside-pending .ask-head .hint { font-size: 11px; color: var(--ink-3); }
+  #aside-pending .pending-more { display: inline-block; margin-top: 8px; font-size: 12px; color: var(--accent); text-decoration: none; cursor: pointer; }
+  #questions-nav[hidden], #toc-panel[hidden] { display: none !important; }
+  body:not(.doc-open) #ann-overlay { display: none; }
+
+  .more-menu { position: relative; }
+  .more-menu summary { list-style: none; }
+  .more-menu summary::-webkit-details-marker { display: none; }
+  .more-pop { position: absolute; right: 0; top: calc(100% + 6px); min-width: 180px; padding: 5px; background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.12); z-index: 50; display: grid; }
+  .more-pop a, .more-pop button { display: block; text-align: left; background: none; border: 0; padding: 7px 10px; border-radius: 5px; color: var(--ink-2); font-size: 13px; text-decoration: none; cursor: pointer; }
+  .more-pop a:hover, .more-pop button:hover { background: var(--hover); color: var(--ink); }
+  #toc-toggle { display: none; }
+  .ghost { background: transparent; color: var(--ink-2); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; text-decoration: none; font-family: var(--sans); }
+  .ghost:hover { background: var(--hover); color: var(--ink); }
+  .updatebar { grid-row: 2; display: none; align-items: center; gap: 12px; padding: 8px 20px; background: var(--stage-soft); color: var(--stage); border-bottom: 1px solid var(--rule); font-size: 13px; }
+  .updatebar.show { display: flex; }
+  .updatebar button { background: var(--stage); color: var(--on-fill); border: 0; border-radius: 5px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+
+  #toc-panel { border-right: 1px solid var(--rule); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  #toc-backdrop { display: none; }
+  .toc-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 8px; }
+  .toc-head h2 { font-size: 13px; font-weight: 600; margin: 0; color: var(--ink-2); }
+  .toc-close { display: none; padding: 2px 8px; font-size: 12px; }
+  #toc-list { overflow: auto; padding: 0 8px 24px; }
+  .toc-link { display: block; width: 100%; text-align: left; background: none; border: 0; border-left: 2px solid transparent; border-radius: 4px; padding: 5px 8px; font: inherit; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toc-link:hover { background: var(--hover); color: var(--ink); }
+  .toc-link.active { border-left-color: var(--accent); color: var(--accent); font-weight: 600; background: var(--hover); }
+  .toc-l1 { padding-left: 8px; font-weight: 600; }
+  .toc-l2 { padding-left: 14px; }
+  .toc-l3 { padding-left: 22px; font-size: 12px; }
+  .toc-l4 { padding-left: 30px; font-size: 12px; }
+  .toc-empty { padding: 4px 14px; font-size: 12px; color: var(--ink-3); }
+  #doc-scroll { overflow: auto; padding: 28px 24px 60px; }
+  #doc-content {
+    max-width: 900px; margin: 0 auto; background: var(--paper); color: var(--ink);
+    border: 1px solid var(--rule); border-radius: 8px; padding: 44px 52px 52px;
+    font-size: 15.5px; line-height: 1.8; box-shadow: 0 1px 3px rgba(0,0,0,.05);
+  }
+  #doc-content h1, #doc-content h2, #doc-content h3, #doc-content h4, #doc-content h5, #doc-content h6 { font-family: var(--serif); line-height: 1.35; margin: 1.6em 0 .6em; }
+  #doc-content h1 { font-size: 28px; margin-top: 0; }
+  #doc-content h2 { font-size: 21px; padding-bottom: .3em; border-bottom: 1px solid var(--rule); }
+  #doc-content h3 { font-size: 17px; }
+  #doc-content h4 { font-size: 15.5px; }
+  #doc-content p { margin: .7em 0; }
+  #doc-content ul, #doc-content ol { margin: .6em 0; padding-left: 1.6em; }
+  #doc-content li { margin: .25em 0; }
+  #doc-content li > ul, #doc-content li > ol { margin: .2em 0; }
+  #doc-content code { font-family: var(--mono); font-size: .88em; background: var(--hover); border: 1px solid var(--rule); border-radius: 4px; padding: .1em .35em; }
+  #doc-content pre { background: var(--hover); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px; overflow: auto; line-height: 1.55; }
+  #doc-content pre code { background: none; border: 0; padding: 0; font-size: 13px; }
+  /* Call-stack code maps: a ```callstack fence renders as a chip tree. */
+  #doc-content .callstack { margin: 1em 0; overflow-x: auto; font-family: var(--sans); }
+  #doc-content .callstack ul { list-style: none; margin: 0; padding: 0; }
+  #doc-content .callstack ul ul { margin-left: 10px; padding-left: 26px; }
+  #doc-content .callstack li { position: relative; margin: 0; padding: 4px 0; }
+  #doc-content .callstack ul ul > li::after { content: ""; position: absolute; left: -16px; top: 0; bottom: 0; border-left: 1px solid var(--rule); }
+  #doc-content .callstack ul ul > li:last-child::after { bottom: auto; height: 22px; }
+  #doc-content .callstack ul ul > li::before { content: ""; position: absolute; left: -16px; top: 22px; width: 13px; border-top: 1px solid var(--rule); }
+  #doc-content .callstack .cs-node { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 5px 10px; background: var(--panel); border: 1px solid var(--rule); border-radius: 7px; }
+  #doc-content .callstack .cs-node.chg { border-color: var(--stage); }
+  #doc-content .callstack .cs-node.new { border-color: var(--ok); }
+  #doc-content .callstack .cs-node.unv { border-color: var(--danger); border-style: dashed; }
+  #doc-content .callstack .cs-sig { font-family: var(--mono); font-size: 13px; color: var(--ink); }
+  #doc-content .callstack .cs-loc { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
+  #doc-content .callstack .cs-badge { font: 600 11px/1 var(--sans); letter-spacing: .05em; text-transform: uppercase; padding: 3px 7px; border-radius: 999px; }
+  #doc-content .callstack .cs-badge.chg { color: var(--stage-ink); background: var(--stage-soft); }
+  #doc-content .callstack .cs-badge.new { color: var(--ok-ink); background: var(--ok-soft); }
+  #doc-content .callstack .cs-badge.unv { color: var(--danger-ink); background: var(--warn-soft); }
+  #doc-content table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 14px; display: block; overflow-x: auto; }
+  #doc-content th, #doc-content td { border: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
+  #doc-content th { background: var(--hover); font-weight: 600; white-space: nowrap; }
+  #doc-content blockquote { margin: 1em 0; padding: .2em 0 .2em 1em; border-left: 3px solid var(--rule); color: var(--ink-2); }
+  #doc-content hr { border: 0; border-top: 1px solid var(--rule); margin: 2em 0; }
+  #doc-content a { text-decoration: underline; text-underline-offset: 2px; }
+  #doc-content img { max-width: 100%; }
+  .foot { max-width: 900px; margin: 16px auto 0; font-size: 12px; color: var(--ink-3); text-align: center; }
+
+  #doc-scroll { flex: 1; min-height: 0; }
+  #ann-panel { position: relative; z-index: 25; border-left: 1px solid var(--rule); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  .panel-head { display: flex; align-items: baseline; justify-content: space-between; padding: 14px 16px 8px; }
+  .panel-head h2 { font-size: 14px; font-weight: 600; margin: 0; }
+  .panel-head .count { color: var(--ink-3); font-weight: 400; }
+  .panel-head .hint { font-size: 11.5px; color: var(--ink-3); }
+  #ann-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+  #ann-scroll #ask-box { flex-shrink: 0; }
+  #ann-scroll .composer { flex-shrink: 0; margin: 12px 14px 4px; }
+  #ann-scroll .empty { padding-top: 14px; }
+  #ask-box[hidden] { display: none; }
+  #ask-box .ask-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+  #ask-box h2 { font-size: 13px; font-weight: 600; margin: 0; color: var(--stage); }
+  #ask-box h2 .count { font-weight: 400; }
+  #ask-box .hint { font-size: 11px; color: var(--ink-3); }
+  .ask-card { border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); padding: 10px 12px; }
+  .ask-card + .ask-card { margin-top: 8px; }
+  .ask-card.pending { border-color: var(--ok); }
+  .ask-sent { font-size: 12.5px; color: var(--ok-ink); background: var(--ok-soft); border-radius: 5px; padding: 6px 8px; line-height: 1.6; }
+  .ask-sent span { color: var(--ink-3); }
+  .ask-sec { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--ink-3); margin-bottom: 4px; }
+  .ask-context { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-left: 3px solid var(--hl); border-radius: 0 4px 4px 0; padding: 3px 6px; font: inherit; font-size: 12px; color: var(--ink-2); margin-bottom: 7px; white-space: pre-wrap; cursor: pointer; line-height: 1.5; }
+  .ask-context:hover { background: var(--hover); color: var(--ink); border-left-color: var(--hl-active); }
+  .ask-sent.offline { color: var(--stage); background: var(--stage-soft); }
+  .ask-rec { font-size: 12.5px; color: var(--ok-ink); background: var(--ok-soft); border-radius: 5px; padding: 5px 8px; margin-bottom: 7px; }
+  .ask-q { font-size: 13.5px; font-weight: 600; margin-bottom: 8px; white-space: pre-wrap; }
+  .ask-options { display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; }
+  .ask-options button { text-align: left; background: var(--bg); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 9px; font-size: 12.5px; cursor: pointer; }
+  .ask-options button:hover { border-color: var(--accent); background: var(--hover); }
+  .ask-reply { display: flex; gap: 6px; }
+  .ask-reply textarea { flex: 1; min-width: 0; resize: vertical; font: inherit; font-size: 12.5px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 8px; }
+  .ask-reply button { padding: 5px 10px; font-size: 12.5px; }
+  .ask-linked { margin: 4px 0 6px; }
+  .ask-link-btn { background: var(--hover); color: var(--accent); border: 1px solid var(--rule); border-radius: 5px; padding: 3px 8px; font-size: 11.5px; cursor: pointer; text-align: left; }
+  .ask-link-btn:hover { border-color: var(--accent); }
+  .ask-card.pinned-ask { border-color: var(--stage); box-shadow: 0 0 0 1px var(--stage-line); }
+  .composer { margin: 0 16px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); padding: 10px; flex-shrink: 0; max-height: 46%; overflow: auto; }
+  .composer[hidden] { display: none; }
+  .composer .quote { font-size: 12.5px; color: var(--ink-2); border-left: 3px solid var(--hl-active); padding-left: 8px; margin-bottom: 8px; max-height: 90px; overflow: auto; }
+  .composer .meta { font-size: 11.5px; color: var(--ink-3); margin: -3px 0 8px; }
+  .composer textarea, .ann-card textarea { width: 100%; resize: vertical; font: inherit; font-size: 13px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 8px; line-height: 1.5; }
+  .composer textarea:focus, .ann-card textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .composer-actions { display: flex; gap: 6px; margin-top: 8px; }
+  .composer-actions button { padding: 5px 11px; font-size: 12.5px; }
+  .ann-list { flex-shrink: 0; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .ann-list:empty { display: none; }
+  #ask-box { border-bottom: 1px solid var(--rule); padding: 12px 14px; background: var(--stage-soft); }
+  .ann-card { border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); padding: 10px 12px; }
+  .ann-card.submitted { opacity: .72; }
+  .ann-head { display: flex; align-items: flex-start; gap: 8px; }
+  .ann-num { flex: 0 0 20px; width: 20px; height: 20px; border-radius: 50%; background: var(--hl-active); color: var(--ink); font: 600 11px/20px var(--sans); text-align: center; margin-top: 1px; padding: 0; border: 0; cursor: pointer; appearance: none; }
+  .ann-num:hover { filter: brightness(1.08); }
+  .ann-num:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .ann-quote { flex: 1; font-size: 12.5px; color: var(--ink-2); border-left: 3px solid var(--hl); padding-left: 8px; margin-bottom: 7px; cursor: pointer; max-height: 72px; overflow: auto; }
+  .ann-quote:hover { color: var(--ink); }
+  .ann-comment { font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
+  .ann-meta { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11.5px; color: var(--ink-3); }
+  .badge { border-radius: 20px; padding: 1px 8px; background: var(--stage-soft); color: var(--stage); font-weight: 600; }
+  .badge.submitted { background: var(--ok-soft); color: var(--ok); }
+  .badge.lost { background: var(--warn-soft); color: var(--danger-ink); }
+  .section { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ann-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 8px; }
+  .ann-actions button { background: none; border: 1px solid transparent; color: var(--ink-3); border-radius: 5px; padding: 2px 7px; font-size: 12px; cursor: pointer; }
+  .ann-actions button:hover { border-color: var(--rule); color: var(--ink); background: var(--hover); }
+  .ann-actions button.danger:hover { color: var(--danger); }
+  .empty { padding: 4px 16px 20px; font-size: 12.5px; color: var(--ink-3); line-height: 1.7; }
+
+  #sel-toolbar { position: fixed; z-index: 40; }
+
+  /* Annotation anchors: number badges over the document, matching the numbers on
+     the cards. The layer is fixed so client rects map 1:1; badges never block input. */
+  #ann-overlay { position: fixed; inset: 0; z-index: 20; pointer-events: none; }
+  #doc-markers { position: absolute; inset: 0; }
+  .doc-ann-num { position: absolute; width: 20px; height: 20px; border-radius: 50%; background: var(--hl-active); color: var(--ink); border: 2px solid var(--paper); box-shadow: 0 1px 4px rgba(0,0,0,.18); font: 600 11px/16px var(--sans); text-align: center; transform: translate(50%, -50%); }
+  #sel-toolbar[hidden] { display: none; }
+  #sel-toolbar button { background: var(--ink); color: var(--bg); border: 0; border-radius: 6px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.22); }
+  #sel-toolbar button:hover { filter: brightness(1.15); }
+
+  .empty[hidden] { display: none; }
+  #ann-panel { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; border-left: 0; }
+  #ann-scroll { flex: 1; }
+  #ann-scroll .ask-card, #aside-pending .ask-card { background: var(--panel); }
+  .empty[hidden] { display: none; }
+  #approve-modal { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.35); display: grid; place-items: center; padding: 20px; }
+  #approve-modal[hidden] { display: none; }
+  .modal-card { width: min(440px, 94vw); background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 12px; padding: 22px 24px; box-shadow: 0 18px 50px rgba(0,0,0,.25); }
+  .modal-card h3 { margin: 0 0 10px; font-size: 18px; }
+  .modal-card p { margin: 0 0 12px; font-size: 14px; line-height: 1.65; color: var(--ink-2); word-break: break-word; }
+  .modal-card .modal-note { font-size: 12.5px; background: var(--stage-soft); color: var(--stage); border-radius: 6px; padding: 8px 10px; }
+  .modal-card .modal-note[hidden] { display: none; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .modal-actions .go { background: var(--ok); border-color: var(--ok); color: var(--on-fill); }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 80; background: var(--ink); color: var(--bg); border-radius: 8px; padding: 9px 16px; font-size: 13px; max-width: min(90vw, 560px); box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+  .toast.error { background: var(--danger); color: #fff; }
+
+  ::highlight(ann) { background-color: var(--hl); color: inherit; }
+  ::highlight(ann-active) { background-color: var(--hl-active); color: inherit; }
+  ::highlight(ask-target) { background-color: var(--hl-active); color: inherit; }
+
+
+  #toc-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; border-right: 0; background: transparent; }
+  #toc-list { overflow: visible; }
+  #ann-count { font-size: 12px; }
+  body.doc-open.toc-open #toc-panel { display: flex; }
+  body.doc-open .toc-close { display: none; }
+  #approve-doc.approve { background: var(--ok); border-color: var(--ok); color: var(--on-fill); }
+  #approve-doc.approve.approved { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+  @media (max-width: 980px) {
+    body.doc-open { grid-template-columns: 1fr; grid-template-rows: none; height: auto; min-height: 100vh; }
+    body.doc-open #banner, body.doc-open header, body.doc-open nav, body.doc-open main, body.doc-open aside, body.doc-open footer { grid-column: 1 / -1; grid-row: auto; }
+    body.doc-open nav { display: contents; }
+    body.doc-open main { height: 68vh; min-height: 420px; }
+    body.doc-open aside { border-left: 0; border-top: 1px solid var(--rule); max-height: none; }
+    body.doc-open #ann-panel { max-height: none; }
+    body.doc-open #ann-scroll { max-height: 55vh; }
+    body.doc-open #toc-toggle { display: inline-block; }
+    body.doc-open #toc-panel { display: none; position: fixed; z-index: 45; left: 0; top: 0; bottom: 0; width: min(280px, 82vw); border-right: 1px solid var(--rule); box-shadow: 0 8px 30px rgba(0,0,0,.2); background: var(--panel); }
+    body.doc-open.toc-open #toc-panel { display: flex; flex-direction: column; }
+    body.doc-open.toc-open #toc-backdrop { display: block; position: fixed; inset: 0; z-index: 44; background: rgba(0,0,0,.35); }
+    body.doc-open .toc-close { display: inline-block; }
+    body.doc-open #ann-overlay { display: none; }
+    #doc-scroll { padding: 16px 10px 28px; }
+    #doc-content { padding: 26px 22px 34px; font-size: 15px; }
+    header { flex-wrap: wrap; }
+  }
+  @media print {
+    header, footer, nav, aside, #sel-toolbar, .toast, #ann-overlay { display: none !important; }
+    body { display: block; height: auto; overflow: visible; background: #fff; }
+    main, #doc-view, #doc-scroll { overflow: visible; height: auto; padding: 0; }
+    #doc-content { border: 0; box-shadow: none; max-width: none; padding: 0; }
+  }
 </style>
 </head>
 <body>
 <div id="banner"></div>
 <header>
-  <h1 id="topic">grill</h1>
+  <h1 id="topic">ask</h1>
   <span class="path" id="doc-path"></span>
-  <a id="doc-open" class="doc-open" href="/doc" target="_blank" rel="noopener" hidden title="打开设计文档，添加批注">打开设计文档</a>
-  <span id="intent"></span>
-  <button id="levels-toggle" type="button" hidden>Levels</button>
-  <div id="levels"><h4>Importance levels</h4>
-    <div class="lv-row"><span class="sdot careful lvc-careful"></span><b>Decide carefully</b><span class="d">High stakes and a close call: your judgement changes the outcome.</span></div>
-    <div class="lv-row"><span class="sdot yours lvc-yours"></span><b>Your call</b><span class="d">Taste or preference; the agent only has a lean.</span></div>
-    <div class="lv-row"><span class="sdot check lvc-check"></span><b>Check</b><span class="d">Stakes are real but the answer is clear: read the why and confirm.</span></div>
-    <div class="lv-row"><span class="sdot skim lvc-skim"></span><b>Skim</b><span class="d">Low stakes: accept unless something jumps out.</span></div>
+  <div id="view-tabs" role="tablist" aria-label="工作视图">
+    <button id="tab-questions" type="button" role="tab" aria-selected="true">访谈问答</button>
+    <a id="doc-open" class="doc-tab" href="/doc" role="tab" aria-selected="false" title="审阅设计文档" hidden>设计文档<span id="doc-tab-badge" class="tab-badge" hidden></span></a>
   </div>
-  <button id="terms-toggle" type="button">Terms</button>
+  <button id="toc-toggle" class="ghost" type="button" title="打开目录" hidden>☰ 目录</button>
+  <details id="more-menu" class="more-menu" hidden>
+    <summary class="ghost">更多</summary>
+    <div class="more-pop">
+      <a id="raw-doc" href="/doc/raw" target="_blank" rel="noopener">查看 Markdown 原文</a>
+      <button id="refresh-doc" type="button">重新加载文档</button>
+    </div>
+  </details>
+  <button id="levels-toggle" type="button" hidden>级别与评分</button>
+  <div id="levels"><h4>关注级别</h4>
+    <div class="lv-row"><span class="sdot careful lvc-careful"></span><b>仔细决定</b><span class="d">影响大且取舍接近，你的判断会改变结果。</span></div>
+    <div class="lv-row"><span class="sdot yours lvc-yours"></span><b>你来定</b><span class="d">偏好或品味问题，AI 只给出倾向。</span></div>
+    <div class="lv-row"><span class="sdot check lvc-check"></span><b>检查一下</b><span class="d">有影响但方向明确，看理由确认即可。</span></div>
+    <div class="lv-row"><span class="sdot skim lvc-skim"></span><b>可略读</b><span class="d">低风险，没有异议即可接受。</span></div>
+    <h4 style="margin-top:12px">选项评分标签</h4>
+    <div class="d" style="font-size:12px;color:var(--ink-2);line-height:1.6">标签同时用文字标明“好 / 中 / 差”，颜色仅作辅助：绿色为好，黄色参半，红色为差。</div>
+  </div>
+  <button id="terms-toggle" type="button" hidden>术语</button>
   <div id="terms"></div>
-  <button id="visualize" type="button" hidden>Visualize</button>
-  <span id="subagent-opt" hidden><input type="checkbox" id="use-subagent" checked><label for="use-subagent">Use subagent</label><span id="subagent-info" class="info" tabindex="0" role="img" aria-label="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster." data-tip="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster.">i</span></span>
-  <span class="status"><span class="dot" id="agent-dot"></span><span id="agent-status">connecting…</span></span>
+  <button id="visualize" type="button" hidden>可视化</button>
+  <details id="vis-menu" class="vis-menu" hidden>
+    <summary title="可视化绘制选项" aria-label="可视化绘制选项">⚙</summary>
+    <div class="vis-menu-pop">
+      <label for="use-subagent"><input type="checkbox" id="use-subagent" checked> 使用子智能体绘制</label>
+      <p id="subagent-info">默认由子智能体绘图，避免大量标记占用追问上下文；进入收尾阶段可关闭以更快出图。</p>
+    </div>
+  </details>
+  <span class="status"><span class="dot" id="agent-dot"></span><span id="agent-status">连接中…</span></span>
   <button id="theme-toggle" type="button" data-mode="system">
     <svg class="i-system" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.7a6.3 6.3 0 0 1 0 12.6z" fill="currentColor"/></svg>
     <svg class="i-light" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1v1.8M8 13.2V15M1 8h1.8M13.2 8H15M3 3l1.3 1.3M11.7 11.7L13 13M13 3l-1.3 1.3M4.3 11.7L3 13"/></g></svg>
     <svg class="i-dark" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.5A6 6 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
   </button>
   <div id="progress"></div>
+  <div id="intent"></div>
 </header>
-<nav id="nav"><div class="empty">Connecting…</div></nav>
-<main id="main"></main>
-<section id="visual"><div id="visual-strip"></div><div id="visual-wait" hidden><span class="spin"></span>Drawing the first version…</div><iframe id="visual-frame" title="Visual" sandbox="allow-scripts"></iframe></section>
-<aside id="aside"></aside>
+<nav id="nav">
+  <div id="questions-nav"></div>
+  <div id="toc-panel" hidden aria-label="文档目录">
+    <div class="toc-head"><h2>目录</h2><button id="toc-close" class="ghost toc-close" type="button" title="关闭目录">✕</button></div>
+    <div id="toc-list"></div>
+  </div>
+</nav>
+<div id="toc-backdrop" hidden></div>
+<main id="main">
+  <div id="questions-canvas"></div>
+  <section id="doc-view" hidden>
+    <div id="doc-updated" class="updatebar"><span id="doc-updated-text">文档已在磁盘上更新，当前显示的是旧版本。</span><button id="reload-doc" type="button">加载最新版本</button></div>
+    <div id="doc-scroll">
+      <article id="doc-content"></article>
+      <p class="foot">选中正文即可添加批注 · 提交批注只修改文档，确认后才会开始开发</p>
+    </div>
+  </section>
+</main>
+<section id="visual"><div id="visual-strip"></div><div id="visual-wait" hidden><span class="spin"></span>正在绘制第一版…</div><iframe id="visual-frame" title="可视化原型" sandbox="allow-scripts"></iframe></section>
+<aside id="aside">
+  <div id="aside-pending" hidden>
+    <div class="pending-ask-box">
+      <div class="ask-head"><h2>AI 待你回答 <span id="pending-ask-count" class="count"></span></h2><span class="hint">来自文档评审</span></div>
+      <div id="pending-ask-list"></div>
+      <a href="#" id="pending-more-link" class="pending-more" hidden>查看全部评审追问 →</a>
+      <a href="#" id="pending-back-doc" class="pending-more" hidden style="margin-left:10px">← 回到文档对应段落</a>
+    </div>
+  </div>
+  <div id="aside-question" hidden></div>
+  <div id="aside-visual" hidden></div>
+  <div id="aside-doc" hidden>
+    <div id="ann-panel">
+      <div class="panel-head"><h2>评审面板 <span id="ann-count" class="count">0</span></h2><span class="hint">选中文字添加</span></div>
+      <div id="ann-scroll">
+        <div id="ask-box" hidden>
+          <div class="ask-head"><h2>AI 追问 <span id="ask-count" class="count"></span></h2><span class="hint">点引用可定位</span></div>
+          <div id="ask-list"></div>
+        </div>
+        <div id="composer" class="composer" hidden>
+          <div class="quote" id="composer-quote"></div>
+          <div class="meta" id="composer-meta"></div>
+          <textarea id="ann-text" rows="4" placeholder="写下需要 AI 修改的意见…（Ctrl/⌘ + Enter 保存）"></textarea>
+          <div class="composer-actions"><button id="ann-save" class="primary" type="button">保存批注</button><button id="ann-cancel" class="ghost" type="button">取消</button></div>
+        </div>
+        <div id="ann-empty" class="empty">还没有批注。在正文中选中一段文字，点击浮出的「添加批注」即可。</div>
+        <div id="ann-list" class="ann-list"></div>
+      </div>
+    </div>
+  </div>
+</aside>
 <footer>
   <span class="staged-list" id="staged-list"></span>
+  <div id="review-hint" hidden></div>
   <span class="warn" id="send-why"></span>
-  <span class="hint">⌘↩ send</span>
+  <span class="hint" id="kbd-hint">Ctrl/⌘ + Enter 发送</span>
   <span id="finish-area"></span>
-  <button class="primary" id="send" type="button" disabled>Send to Agent</button>
+  <button class="primary" id="send" type="button" disabled>发送给 AI</button>
+  <button class="primary" id="submit-anns" type="button" disabled hidden>提交批注给 AI</button>
+  <button class="primary approve" id="approve-doc" type="button" disabled hidden>确认文档并开始执行</button>
 </footer>
+<div id="ann-overlay" aria-hidden="true"><div id="doc-markers"></div></div>
+<div id="sel-toolbar" hidden><button id="sel-btn" type="button">＋ 添加批注</button></div>
+<div id="approve-modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="approve-modal-title">
+    <h3 id="approve-modal-title">确认文档并开始执行？</h3>
+    <p id="approve-modal-desc"></p>
+    <p id="approve-demo-note" class="modal-note" hidden>当前为演示模式：只会演示确认流程，不会真实修改代码或关闭服务。</p>
+    <div class="modal-actions"><button id="approve-cancel" class="ghost" type="button">再检查一下</button><button id="approve-confirm" class="primary go" type="button">确认开始执行</button></div>
+  </div>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
 <script>
 "use strict";
+"use strict";
+const BOOT = __APP_BOOT_JSON__;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // ---- markdown BEGIN ----
@@ -346,7 +700,7 @@ const md = (s) => {
 // ---- markdown END ----
 const WORKING_GRACE_MS = 5 * 60 * 1000;
 const DRAW_GRACE_MS = 10 * 60 * 1000; // a background draw older than this is treated as stuck: Regenerate comes back
-const DRAW_STUCK_NOTE = "The draw has run over 10 minutes; regenerate to try again.";
+const DRAW_STUCK_NOTE = "绘制已超过 10 分钟，可点击重新生成重试。";
 const GONE_AFTER_MS = 3000;
 const CHECK = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.4l2.6 2.6L14 7.4" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // LAN mode mints a per-serve token and puts it in the page URL (?t=...). The
@@ -357,6 +711,9 @@ const withToken = (p) => LAN_TOKEN ? p + (p.includes("?") ? "&" : "?") + "t=" + 
 
 let S = null, raw = null, selected = null, storeKey = null;
 let lastOk = Date.now(), gone = false, confirmFinish = false, intentOpen = false;
+let inFlight = false, sendError = "", docMtime = 0, docExists = false, lastDocCheck = 0, docViewSeq = 0;
+let finishedHome = true, wasLocked = false;
+let mainView = "questions", viewBooted = false;
 // GET /listener: has an agent shown a sign of life lately? null until known, and an unknown
 // listener counts as listening, so the page never warns on a guess.
 let listener = null;
@@ -378,7 +735,7 @@ const firstOpen = () => {
 // Importance levels: how much attention a question deserves. Within a round the list sorts where
 // your judgment matters first; a question with no level sorts with Check, and a round with no
 // levels at all keeps its order, so an older session looks exactly as it did.
-const LEVEL_NAMES = { careful: "Decide carefully", yours: "Your call", check: "Check", skim: "Skim" };
+const LEVEL_NAMES = { careful: "仔细决定", yours: "你来定", check: "检查一下", skim: "可略读" };
 const LEVEL_RANK = { careful: 0, yours: 1, check: 2, skim: 3 };
 const levelOf = (q) => (q && typeof q.level === "string" && Object.hasOwn(LEVEL_NAMES, q.level) ? q.level : null);
 const byLevel = (list) => (!list.some(levelOf) ? list
@@ -386,21 +743,30 @@ const byLevel = (list) => (!list.some(levelOf) ? list
 // Ratings: each option scored good|mixed|poor|na on the grill's axes (these four unless the agent
 // replaced them at the start). One chip per rated axis, in axis order; "na" and unrated axes show none.
 const DEFAULT_AXES = [{ key: "ux", name: "User experience" }, { key: "correct", name: "Technical correctness" }, { key: "risk", name: "Risk" }, { key: "cost", name: "Cost" }];
+const SHORT_AXES = { ux: "体验", correct: "正确性", risk: "风险", cost: "成本" };
 const axes = () => (S && Array.isArray(S.axes) && S.axes.length ? S.axes.filter((a) => a && typeof a.key === "string") : DEFAULT_AXES);
+const customAxes = () => !!(S && Array.isArray(S.axes) && S.axes.length);
 const RATING_CLASS = { good: "g", mixed: "x", poor: "p" };
+const RATING_WORD = { good: "好", mixed: "中", poor: "差" };
 function chipRow(o) {
   const r = o && o.ratings && typeof o.ratings === "object" ? o.ratings : null;
   if (!r) return "";
   const chips = axes().filter((a) => typeof r[a.key] === "string" && Object.hasOwn(RATING_CLASS, r[a.key]))
-    .map((a) => `<span class="chip ${RATING_CLASS[r[a.key]]}" title="${esc(a.name)}: ${esc(r[a.key])}">${esc(a.name)}</span>`).join("");
+    .map((a) => {
+      const label = customAxes() ? a.name : (SHORT_AXES[a.key] || a.name);
+      return `<span class="chip ${RATING_CLASS[r[a.key]]}" title="${esc(label)}：${RATING_WORD[r[a.key]]}">${esc(label)}<span class="v">${RATING_WORD[r[a.key]]}</span></span>`;
+    }).join("");
   return chips ? `<div class="chips">${chips}</div>` : "";
 }
 const locked = () => !!(S && S.finished);
+// In --demo-ai mode the document review surface is available right away so the
+// whole loop can be clicked through without first finishing the interview.
+const docReviewAllowed = () => !!(S && (S.finished || (listener && listener.demo)));
 const visual = () => (S && S.visual && typeof S.visual === "object" ? S.visual : null);
 const hasVisual = () => { const v = visual(); return !!v && (Number(v.version) || 0) >= 1; }; // version 0 = first draw still running, nothing to show
 const drawing = () => { const v = visual(); return v && v.drawing && typeof v.drawing === "object" ? v.drawing : null; };
 const drawStuck = () => { const d = drawing(); return !!d && Date.now() - Date.parse(d.since || 0) > DRAW_GRACE_MS; };
-const activeView = () => (local.view === "visualize" && hasVisual() ? "visualize" : "questions");
+const activeView = () => mainView === "doc" ? "doc" : (mainView === "visual" && hasVisual() ? "visualize" : "questions");
 // A multi question takes a set of options: rec.options and answer.options. A single one
 // takes rec.option and answer.option. keysOf reads either shape, so callers need not care.
 const isMulti = (q) => !!(q && q.multi);
@@ -422,6 +788,7 @@ async function poll() {
     const was = unheard();
     listener = await fetch(withToken("/listener"), { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
     if (text !== raw) { raw = text; S = JSON.parse(text); onState(); } else if (unheard() !== was) render(); else tick();
+    if (S && docReviewAllowed() && Date.now() - lastDocCheck > 3500) { lastDocCheck = Date.now(); syncDocButton(); }
   } catch {
     if (!gone && Date.now() - lastOk > GONE_AFTER_MS) { gone = true; render(); } else tick();
   }
@@ -430,6 +797,9 @@ async function poll() {
 function onState() {
   const key = "grill:" + (S.project || "") + ":" + (S.created || "");
   if (key !== storeKey) { storeKey = key; load(); }
+  const nowLocked = locked();
+  if (nowLocked && !wasLocked) { finishedHome = true; confirmFinish = false; delete local.view; if (mainView === "visual") mainView = "questions"; save(); }
+  wasLocked = nowLocked;
   const handled = Number((S.agent || {}).handled) || 0;
   const still = local.pending.filter((p) => p.seq > handled);
   if (still.length !== local.pending.length) {
@@ -437,8 +807,11 @@ function onState() {
     if (!still.length) { const cur = byId(selected); if (!cur || !isOpen(cur)) selected = (firstOpen() || {}).id || selected; }
   }
   if (!selected || !byId(selected)) selected = (firstOpen() || {}).id || null;
+  if (!viewBooted) { viewBooted = true; initViewFromBoot(); }
+  else if (location.hash === "#doc" && mainView !== "doc") syncViewFromUrl();
+  syncAskPendingFromState();
   render();
-  syncDocButton();
+  updateDocTab();
 }
 
 // ---- staging ----
@@ -482,24 +855,22 @@ const allSettled = () => qs().length > 0 && !qs().some(isOpen);
 // while the agent works, since it is busy with a send then rather than waiting for the next.
 const unheard = () => !!S && !S.finished && !gone && !!listener && listener.listening === false && (S.agent || {}).status !== "working";
 function stagedCount() {
-  let n = local.vfeedback.length + typedNotes().length;
+  let n = local.vfeedback.length + typedNotes().length + typedAnswers().length;
   for (const s of Object.values(local.staged)) n += (s.answer ? 1 : 0) + (s.defer ? 1 : 0) + (s.reopen ? 1 : 0) + (s.thread ? s.thread.length : 0);
   return n;
 }
-// Text typed in a discussion or feedback box but never added used to be left behind by Send
-// without a word (#32). A note commits you to nothing, so it now goes with the send as if
-// added: typedNotes lists every such box, on any question, and carryTyped stages them. A typed
-// free-text answer is different: it would answer the question, so it is never carried;
-// typedAnswers names those so the footer can say they will not be sent.
+// Every non-empty text box joins the next Send automatically — no separate "Stage text" step.
+// Drafts stay in their textareas until the server accepts the send, so a failed send loses nothing.
 const typed = (d, k) => (d && typeof d[k] === "string" ? d[k].trim() : "");
 const typedNotes = () => Object.entries(local.drafts).filter(([id, d]) => typed(d, "thread") && (id === "__visual" ? hasVisual() : !!byId(id))).map(([id, d]) => ({ id, text: typed(d, "thread") }));
 const typedAnswers = () => Object.entries(local.drafts).filter(([id, d]) => id !== "__visual" && typed(d, "free") && byId(id)).map(([id]) => id);
-function carryTyped() {
-  for (const { id, text } of typedNotes()) {
-    if (id === "__visual") local.vfeedback.push(text); else (st(id).thread = st(id).thread || []).push(text);
-    delete local.drafts[id].thread;
+function clearSentDrafts(snapshot) {
+  for (const [id, d] of Object.entries(snapshot || {})) {
+    const cur = local.drafts[id];
+    if (!cur) continue;
+    for (const k of ["free", "thread"]) if (typeof d[k] === "string" && cur[k] === d[k]) delete cur[k];
+    if (!cur.free && !cur.thread) delete local.drafts[id];
   }
-  commit();
 }
 function stageFeedback(text) { local.vfeedback.push(text); if (local.drafts.__visual) delete local.drafts.__visual.thread; commit(); }
 function removeFeedback(i) { local.vfeedback.splice(i, 1); commit(); }
@@ -511,54 +882,67 @@ function buildActions() {
     if (s.answer) { const a = { q, type: "answer", kind: s.answer.kind }; if (s.answer.option) a.option = s.answer.option; if (s.answer.options) a.options = s.answer.options; if (s.answer.text) a.text = s.answer.text; out.push(a); }
     for (const t of s.thread || []) out.push({ q, type: "thread", text: t });
   }
+  for (const { id, text } of typedNotes()) {
+    if (id === "__visual") out.push({ type: "visual-feedback", text, subagent: useSubagent() });
+    else out.push({ q: id, type: "thread", text });
+  }
+  for (const id of typedAnswers()) out.push({ q: id, type: "answer", kind: "text", text: typed(local.drafts[id], "free") });
   for (const t of local.vfeedback) out.push({ type: "visual-feedback", text: t, subagent: useSubagent() });
   return out;
 }
 function sendState(needStaged = true) {
   const a = (S && S.agent) || {};
-  if (locked()) return { disabled: true, why: "" };
-  if (gone) return { disabled: true, why: "server gone" };
+  if (typeof isApproved === "function" && isApproved()) return { disabled: true, why: "" };
+  if (locked() && !(qs().some((q) => q && q.status === "reopened") || stagedCount() > 0)) return { disabled: true, why: "" };
+  if (gone) return { disabled: true, why: "服务器连接已断开" };
   if (needStaged && !stagedCount()) return { disabled: true, why: "" };
   if (a.status === "working") {
     const ms = Date.now() - Date.parse(a.since || 0);
     if (!(ms > WORKING_GRACE_MS)) return { disabled: true, why: "" };
-    return { disabled: false, why: `The agent has been working for ${fmtMs(ms)}; it may not be listening.` };
+    return { disabled: false, why: `AI 已处理 ${fmtMs(ms)} 仍未回应，可能已不在监听。` };
   }
   const lp = lastPending();
   if (lp) { // sent, but the agent has not even picked it up yet: one event in flight at a time
     const ms = Date.now() - Date.parse(lp.at || 0);
     if (!(ms > WORKING_GRACE_MS)) return { disabled: true, why: "" };
-    return { disabled: false, why: `Send #${lp.seq} has waited ${fmtMs(ms)} for the agent; it may not be listening.` };
+    return { disabled: false, why: `发送 #${lp.seq} 已等待 ${fmtMs(ms)}，AI 可能未在监听。` };
   }
   return { disabled: false, why: "" };
 }
 async function post(actions) {
+  if (inFlight) return null; // one event in flight at a time: rapid double-clicks cannot duplicate sends
+  inFlight = true; sendError = "";
+  renderSend();
   let r, j = {};
   try { r = await fetch(withToken("/send"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actions }) }); j = await r.json().catch(() => ({})); } catch { r = null; }
-  if (!j.ok) $("send-why").textContent = "Send failed: " + (j.error || (r && r.status) || "no server");
+  inFlight = false;
+  if (!j.ok) sendError = "发送失败：" + (j.error || (r && r.status) || "无法连接服务器");
+  renderSend();
   return j.ok ? j : null;
 }
 async function send() {
   const { disabled } = sendState(); if (disabled) return;
-  carryTyped();
+  const draftSnapshot = JSON.parse(JSON.stringify(local.drafts));
   const actions = buildActions();
   const j = await post(actions);
-  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; confirmFinish = false; commit(); }
+  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; clearSentDrafts(draftSnapshot); confirmFinish = false; commit(); }
 }
 // Finish is not staged: confirming ships everything staged plus the finish action in one event, right away.
 async function finishNow() {
   if (sendState(false).disabled || isFinishing()) return;
-  carryTyped();
+  const draftSnapshot = JSON.parse(JSON.stringify(local.drafts));
   const actions = buildActions().concat([visual() ? { type: "finish", subagent: useSubagent() } : { type: "finish" }]);
   const j = await post(actions);
-  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; confirmFinish = false; commit(); }
+  confirmFinish = false;
+  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; clearSentDrafts(draftSnapshot); commit(); }
+  else render();
 }
 // Visualize is not staged either: the first click (and Regenerate) is a generate request, like Explore deeper.
 async function visualize() {
   if (sendState(false).disabled || isVisualizing()) return;
   const actions = [{ type: "visualize", subagent: useSubagent() }];
   const j = await post(actions);
-  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.view = "visualize"; commit(); }
+  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.view = "visualize"; mainView = "visual"; commit(); }
 }
 // Explore deeper skips staging: one click, one event, so the table is on its way at once.
 async function explore(id) {
@@ -569,8 +953,15 @@ async function explore(id) {
 }
 
 // ---- rendering ----
-function render() { withThreadScroll(() => withInputs(() => { document.body.classList.toggle("visualize", activeView() === "visualize"); renderBanner(); renderHeader(); renderNav(); renderMain(); renderVisual(); renderAside(); renderFooter(); })); }
-function tick() { renderStatus(); renderSend(); }
+function render() { withThreadScroll(() => withInputs(() => {
+  const av = activeView();
+  document.body.classList.toggle("visualize", av === "visualize");
+  document.body.classList.toggle("doc-open", mainView === "doc");
+  document.body.classList.toggle("finish-landing", !!(locked() && finishedHome && av === "questions"));
+  renderBanner(); renderHeader(); renderNav(); renderMain(); renderVisual(); renderAside(); renderFooter();
+  renderReview();
+})); }
+function tick() { renderStatus(); renderSend(); renderVisualizeButton(); updateDocTab(); const ex = $("explore"); if (ex) ex.disabled = inFlight; }
 function withInputs(fn) {
   const act = document.activeElement; const keep = act && act.tagName === "TEXTAREA" ? { id: act.id, s: act.selectionStart, e: act.selectionEnd } : null;
   fn();
@@ -590,57 +981,57 @@ const threadKey = () => {
 };
 let shownThread = null;
 function withThreadScroll(fn) {
-  const el = $("aside").querySelector(".msgs");
+  const activeMsgs = () => { const root = activeView() === "visualize" ? $("aside-visual") : $("aside-question"); return root && !root.hidden ? root.querySelector(".msgs") : null; };
+  const el = activeMsgs();
   const was = el && { key: shownThread, top: el.scrollTop, bottom: el.scrollHeight > el.clientHeight + BOTTOM_SLACK && el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK };
   fn();
   shownThread = threadKey();
-  const now = $("aside").querySelector(".msgs");
+  const now = activeMsgs();
   if (now && was && was.key === shownThread) now.scrollTop = was.bottom ? now.scrollHeight : was.top;
 }
 function renderBanner() {
   const b = $("banner");
-  if (S && S.finished) {
-    b.className = "show done";
-    const doc = S.finished.doc || S.doc || "";
-    const visual = S.finished.visual ? `, the visual to ${esc(S.finished.visual)}` : "";
-    const at = S.finished.at ? ` at ${esc(timeOf(S.finished.at))}` : "";
-    b.innerHTML = `Finished · the design doc was written to ${esc(doc || "the doc path")}${visual}${at}. <a class="banner-doc" href="${esc(withToken("/doc"))}" target="_blank" rel="noopener">打开设计文档 →</a>`;
-  }
-  else if (gone) { b.className = "show"; b.textContent = "Server gone. Resume the grill from the terminal; this tab reconnects by itself."; }
+  // Post-finish navigation lives in the header button and the completion landing card,
+  // so the banner never duplicates the same primary call to action.
+  if (S && S.finished) { b.className = ""; b.textContent = ""; }
+  else if (gone) { b.className = "show"; b.textContent = "服务器连接已断开。请在终端恢复会话，此标签页会自动重连。"; }
   else { b.className = ""; b.textContent = ""; }
 }
 function renderHeader() {
   if (!S) return;
   const intent = typeof S.intent === "string" ? S.intent.trim() : "";
-  document.title = intent ? "grill · " + (S.topic || "") + " — " + intent.slice(0, 80) : "grill · " + (S.topic || "");
-  $("topic").textContent = S.topic || "grill";
+  document.title = intent && !locked() ? "ask · " + (S.topic || "") + " — " + intent.slice(0, 80) : "ask · " + (S.topic || "");
+  $("topic").textContent = S.topic || "ask";
   $("doc-path").textContent = S.doc || "";
+  $("doc-path").title = S.doc || "";
   const intentEl = $("intent");
-  if (intent) {
+  if (intent && !locked()) {
     intentEl.textContent = intent; intentEl.title = intent; intentEl.classList.add("show");
     intentEl.classList.toggle("open", intentOpen);
     intentEl.classList.toggle("clamped", !intentOpen && intentEl.scrollWidth > intentEl.clientWidth);
   }
   else { intentEl.textContent = ""; intentEl.title = ""; intentEl.classList.remove("show", "open", "clamped"); intentOpen = false; }
   const terms = Array.isArray(S.terms) ? S.terms : [];
-  $("terms-toggle").textContent = `Terms${terms.length ? " · " + terms.length : ""}`;
-  $("terms").innerHTML = terms.length
-    ? terms.map((t) => `<div class="term"><b>${esc(t.term)}</b> — ${md(t.def)}${t.avoid && t.avoid.length ? `<div class="avoid">Avoid: ${t.avoid.map(esc).join(", ")}</div>` : ""}</div>`).join("")
-    : `<div class="term" style="color:var(--ink-3)">No terms yet. The agent adds vocabulary here as it settles.</div>`;
+  $("terms-toggle").hidden = terms.length === 0;
+  $("terms-toggle").textContent = `术语${terms.length ? " · " + terms.length : ""}`;
+  if (!terms.length) $("terms").classList.remove("show");
+  $("terms").innerHTML = terms.map((t) => `<div class="term"><b>${esc(t.term)}</b> — ${md(t.def)}${t.avoid && t.avoid.length ? `<div class="avoid">避免：${t.avoid.map(esc).join(", ")}</div>` : ""}</div>`).join("");
   const levelled = qs().some(levelOf);
   $("levels-toggle").hidden = !levelled; if (!levelled) $("levels").classList.remove("show");
   renderVisualizeButton();
   renderStatus();
+  updateDocTab();
 }
 function renderVisualizeButton() {
   const b = $("visualize"); const v = visual(); const lk = locked();
-  $("subagent-opt").hidden = lk; $("use-subagent").checked = useSubagent();
-  if (hasVisual()) { b.hidden = false; b.disabled = false; b.title = ""; b.textContent = activeView() === "visualize" ? "Questions" : `Visual · v${esc(v.version)}`; return; }
+  const vm = $("vis-menu"); if (vm) { vm.hidden = lk; if (lk) vm.open = false; }
+  $("use-subagent").checked = useSubagent();
+  if (hasVisual()) { b.hidden = false; b.disabled = false; b.title = ""; b.textContent = activeView() === "visualize" ? "问题列表" : `可视化 · v${esc(v.version)}`; return; }
   if (lk) { b.hidden = true; return; }
   b.hidden = false;
-  if (isVisualizing()) { b.disabled = true; b.title = ""; b.innerHTML = `<span class="spin"></span>Visualizing…`; return; }
-  const gate = sendState(false); b.disabled = gate.disabled; b.textContent = "Visualize";
-  b.title = gate.disabled && gate.why ? gate.why : drawStuck() ? DRAW_STUCK_NOTE : "Draw a prototype or diagram of the design so far";
+  if (isVisualizing()) { b.disabled = true; b.title = ""; b.innerHTML = `<span class="spin"></span>绘制中…`; return; }
+  const gate = sendState(false); b.disabled = inFlight || gate.disabled; b.textContent = "可视化";
+  b.title = gate.disabled && gate.why ? gate.why : drawStuck() ? DRAW_STUCK_NOTE : "为当前设计生成可交互原型或架构图";
 }
 function renderVisual() {
   const v = visual(); const strip = $("visual-strip"); const frame = $("visual-frame");
@@ -649,262 +1040,1224 @@ function renderVisual() {
   if (!hasVisual()) { // first draw still running: no file to show yet, never request v0
     if (frame.dataset.v) { frame.removeAttribute("src"); delete frame.dataset.v; }
     frame.hidden = true; wait.hidden = false;
-    strip.innerHTML = `<span class="kind">${v.kind === "diagram" ? "Diagram" : "Prototype"}</span><span class="ver">first version on its way</span>`;
+    strip.innerHTML = `<span class="kind">${v.kind === "diagram" ? "架构图" : "原型"}</span><span class="ver">第一版正在生成…</span>`;
     return;
   }
   wait.hidden = true; frame.hidden = false;
   const src = withToken(`/visual?v=${encodeURIComponent(v.version)}`);
   if (frame.dataset.v !== String(v.version)) { frame.dataset.v = String(v.version); frame.setAttribute("src", src); } // only a version bump reloads the iframe; a background redraw keeps the current one
   const busy = isVisualizing(); const gate = sendState(false); const lk = locked();
-  const regenTitle = gate.disabled ? (gate.why || "the agent is busy") : drawStuck() ? DRAW_STUCK_NOTE : "";
-  strip.innerHTML = `<span class="kind">${v.kind === "diagram" ? "Diagram" : "Prototype"}</span>
+  const regenTitle = gate.disabled ? (gate.why || "AI 正在处理") : drawStuck() ? DRAW_STUCK_NOTE : "";
+  strip.innerHTML = `<span class="kind">${v.kind === "diagram" ? "架构图" : "原型"}</span>
     <span class="ver"><b>v${esc(v.version)}</b>${v.note ? " · " + esc(v.note) : ""}${v.at ? " · " + timeOf(v.at) : ""}</span>
-    ${v.stale ? `<span id="visual-stale" role="status">Out of date · regenerate to include the latest decisions</span>` : ""}
-    <span class="right">${busy ? `<span class="spin"></span> regenerating…` : lk ? "" : `<a href="#" id="regen"${regenTitle ? ` title="${esc(regenTitle)}"` : ""}>Regenerate</a>`}</span>`;
+    ${v.stale ? `<span id="visual-stale" role="status">内容已过期 · 可点击重新生成以纳入最新决策</span>` : ""}
+    <span class="right">${busy ? `<span class="spin"></span> 重新绘制中…` : lk ? "" : `<a href="#" id="regen"${regenTitle ? ` title="${esc(regenTitle)}"` : ""}>重新生成</a>`}</span>`;
   const r = $("regen"); if (r) r.onclick = (e) => { e.preventDefault(); visualize(); };
 }
 function renderStatus() {
   const dot = $("agent-dot"), txt = $("agent-status");
-  txt.parentElement.title = unheard() ? "Sends are saved. The agent picks them up when it listens again (on resume, it replays them in order)." : "";
-  if (gone) { dot.className = "dot gone"; txt.textContent = "server gone"; return; }
+  txt.parentElement.title = unheard() ? "发送会先保存在本机，AI 恢复监听后按顺序处理。" : "";
+  if (gone) { dot.className = "dot gone"; txt.textContent = "连接断开"; return; }
   if (!S) return;
   const a = S.agent || {};
-  if (S.finished) { dot.className = "dot"; txt.textContent = "finished"; document.querySelector("header").classList.remove("working"); return; }
+  if (listener && listener.via === "demo-ai") {
+    const working = a.status === "working";
+    document.querySelector("header").classList.toggle("working", working);
+    dot.className = working ? "dot working" : "dot";
+    txt.textContent = S.finished ? "演示模式 · 模拟 AI 评审中" : working ? "演示模式 · AI 模拟处理中" : "演示模式 · AI 模拟响应";
+    return;
+  }
+  if (S.finished) { dot.className = "dot"; txt.textContent = "访谈已完成"; document.querySelector("header").classList.remove("working"); return; }
   const working = a.status === "working";
   document.querySelector("header").classList.toggle("working", working);
-  if (working) { dot.className = "dot working"; txt.innerHTML = `<span class="spin"></span> Agent working · ${fmtMs(Date.now() - Date.parse(a.since || 0))}`; }
-  else if (unheard()) { dot.className = "dot unheard"; txt.textContent = "No agent is listening · sends will queue until it resumes"; }
-  else { dot.className = "dot"; txt.textContent = `Agent waiting for you${a.since ? " · since " + timeOf(a.since) : ""}${a.handled ? " · handled #" + a.handled : ""}`; }
+  if (working) { dot.className = "dot working"; txt.innerHTML = `<span class="spin"></span> AI 处理中 · ${fmtMs(Date.now() - Date.parse(a.since || 0))}`; }
+  else if (unheard()) { dot.className = "dot unheard"; txt.textContent = "AI 未监听 · 发送将排队"; }
+  else { dot.className = "dot"; txt.parentElement.title = a.since ? `上次响应 ${timeOf(a.since)}${a.handled ? ` · 已处理至 #${a.handled}` : ""}` : ""; txt.textContent = "AI 待命中"; }
 }
 function renderNav() {
-  const nav = $("nav"); nav.innerHTML = "";
+  const nav = $("questions-nav"); nav.innerHTML = "";
+  $("questions-nav").hidden = mainView === "doc";
+  $("toc-panel").hidden = mainView !== "doc";
   if (!S) return;
-  if (S.note) { const n = document.createElement("div"); n.className = "note"; n.textContent = S.note; nav.appendChild(n); }
+  if (S.note && !locked()) { const n = document.createElement("div"); n.className = "note"; n.textContent = S.note; nav.appendChild(n); }
   const all = rounds();
-  if (!all.length) { nav.insertAdjacentHTML("beforeend", `<div class="empty">Waiting for the first round…</div>`); return; }
+  if (!all.length) { nav.insertAdjacentHTML("beforeend", `<div class="empty">等待第一轮问题…</div>`); return; }
   const cur = curRound();
   for (const [r, list] of all) {
     const h = document.createElement("div"); h.className = "round" + (r === cur ? " current" : "");
-    h.innerHTML = `<span>Round ${r}${r === cur ? " · current" : ""}</span><span>${list.length}</span>`; nav.appendChild(h);
+    h.innerHTML = `<span>第 ${r} 轮${r === cur ? " · 当前" : ""}</span><span>${list.length}</span>`; nav.appendChild(h);
     for (const q of list) {
       const s = local.staged[q.id];
       const el = document.createElement("div");
-      el.className = "item" + (q.id === selected ? " selected" : "") + (q.updated ? " updated" : "");
+      el.className = "item" + (q.id === selected && ( !locked() || !finishedHome ) ? " selected" : "") + (q.updated ? " updated" : "");
       el.dataset.q = q.id;
       const lv = levelOf(q);
       if (lv) el.title = LEVEL_NAMES[lv] + (q.levelReason ? " · " + q.levelReason : "");
       const word = lv === "careful" || lv === "yours" ? `<span class="sword lvc-${lv}${q.status === "answered" ? " done" : ""}">${LEVEL_NAMES[lv]}</span>` : "";
-      const mark = s ? `<span class="mark staged">staged</span>`
-        : pendingActions(q.id).some((a) => a.type !== "explore") ? `<span class="mark pending"><span class="spin"></span>sent</span>`
-        : `<span class="mark ${esc(q.status)}">${q.status === "answered" ? CHECK + esc(keyLabel(q.answer) || "text") : esc(q.status)}</span>`;
+      const statusText = q.status === "open" ? "待回答" : q.status === "reopened" ? "重开" : q.status === "deferred" ? "暂缓" : "已回答";
+      const mark = s ? `<span class="mark staged">待发送</span>`
+        : pendingActions(q.id).some((a) => a.type !== "explore") ? `<span class="mark pending"><span class="spin"></span></span>`
+        : `<span class="mark ${esc(q.status)}">${q.status === "answered" ? CHECK + esc(keyLabel(q.answer) || "文本") : statusText}</span>`;
       el.innerHTML = `<span class="id">${esc(q.id).toUpperCase()}</span><span class="t">${esc(q.title)}</span>${mark}${word}`;
-      el.onclick = () => { selected = q.id; render(); };
+      el.onclick = () => { finishedHome = false; selected = q.id; if (mainView === "doc") switchView("questions"); else render(); };
       nav.appendChild(el);
     }
   }
   const sel = nav.querySelector(".item.selected"); if (sel) sel.scrollIntoView({ block: "nearest" });
 }
+function renderFinishHome(main) {
+  const doc = (S.finished && S.finished.doc) || S.doc || "";
+  const total = qs().length, answered = qs().filter((q) => q.status === "answered").length, unsettled = qs().filter(isOpen).length;
+  const reviewOpen = (S.review && Array.isArray(S.review.questions) ? S.review.questions : []).filter((q) => q && q.status === "open").length;
+  main.innerHTML = `<div class="finish-home"><div class="finish-card">
+      <div class="eyebrow">访谈已完成 · 进入文档评审</div>
+      <h2>设计文档已生成，开始审阅吧</h2>
+      <p>文档路径：<code>${esc(doc || "待生成")}</code><br>在文档中选中文字即可添加批注；AI 只按批注修改文档，只有你明确确认后才会开始执行。</p>
+      <div class="finish-stats">
+        <span class="finish-stat">访谈 ${total} 题 · 已答 ${answered} 题</span>
+        ${reviewOpen ? `<span class="finish-stat warn">${reviewOpen} 条 AI 追问待回答</span>` : ""}
+        ${unsettled ? `<span class="finish-stat">${unsettled} 个历史未决问题（可在只读记录中查看）</span>` : ""}
+      </div>
+      <div class="finish-actions">
+        <button type="button" id="landing-open-doc" class="finish-primary"${docExists ? "" : " disabled"}>${docExists ? "审阅设计文档 →" : "正在定位设计文档…"}</button>
+        ${hasVisual() ? `<button type="button" id="landing-visual" class="finish-secondary">查看最终可视化</button>` : ""}
+        ${total ? `<button type="button" id="landing-show-questions" class="finish-secondary">查看历史问答（只读）</button>` : ""}
+      </div>
+      <div class="finish-readonly">提示：浏览器后退键可在「评审文档」与「此概览」之间切换。</div>
+    </div></div>`;
+  const od = $("landing-open-doc"); if (od && docExists) od.onclick = () => openDocView();
+  const lv = $("landing-visual"); if (lv) lv.onclick = () => applyMainView("visual", { push: false });
+  const sq = $("landing-show-questions"); if (sq) sq.onclick = () => { finishedHome = false; selected = (firstOpen() || {}).id || (qs()[0] || {}).id; render(); };
+}
+function freeDraftHtml(d) {
+  if (!typed(d, "free")) return "";
+  const s = d.free.trim();
+  return `<div class="staged-line draft-free-line">文本草稿：“${esc(s.slice(0, 60))}${s.length > 60 ? "…" : ""}”<span class="draft-hint">发送时自动包含</span></div>`;
+}
 function renderMain() {
-  const main = $("main"); const q = byId(selected);
-  if (!q) { main.innerHTML = `<p class="empty">${S && qs().length ? "Pick a question on the left." : "No questions yet."}</p>`; return; }
-  const s = local.staged[q.id] || {}; const lk = locked(); const d = local.drafts[q.id] || {};
+  if (mainView === "doc") return;
+  const main = $("questions-canvas");
+  const lk = locked();
+  if (lk && finishedHome && activeView() !== "visualize") { renderFinishHome(main); return; }
+  const q = byId(selected);
+  if (!q) { main.innerHTML = `<p class="empty">${S && qs().length ? "请在左侧选择一个问题。" : "暂时没有待讨论的问题。"}</p>`; return; }
+  const s = local.staged[q.id] || {}; const d = local.drafts[q.id] || {};
   const rec = q.rec || {};
-  const crumb = [`${esc(q.id).toUpperCase()} · round ${esc(q.round)}`];
-  crumb.push(q.deps && q.deps.length ? `<span>after ${q.deps.map((x) => `<a href="#" data-go="${esc(x)}">${esc(x).toUpperCase()}</a>`).join(", ")}</span>` : `<span>root</span>`);
-  if (q.updated) crumb.push(`<span class="upd">recommendation updated</span>`);
-  if (q.status === "deferred") crumb.push(`<span>deferred</span>`);
-  if (q.status === "reopened") crumb.push(`<span>reopened</span>`);
-  // Your call: the agent only has a lean, and the axes do not separate the options, so no chips.
+  const qlk = questionLocked(q);
+  const crumb = lk ? [`<a href="#" id="finish-home-link">← 评审概览</a>`, `<span>${qlk ? "只读问答记录" : "重新讨论中（回答并发送后同步文档）"}</span>`] : [`${esc(q.id).toUpperCase()} · 第 ${esc(q.round)} 轮`];
+  if (lastDocAnchor) crumb.push(`<a href="#" id="back-to-doc">← 回到文档段落</a>`);
+  if (!qlk && q.deps && q.deps.length) crumb.push(`<span>依赖 ${q.deps.map((x) => `<a href="#" data-go="${esc(x)}">${esc(x).toUpperCase()}</a>`).join("、")}</span>`);
+  if (q.updated) crumb.push(`<span class="upd">推荐已更新</span>`);
+  if (q.status === "deferred") crumb.push(`<span>已暂缓</span>`);
+  if (q.status === "reopened") crumb.push(`<span>已重新打开</span>`);
   const lv = levelOf(q), yours = lv === "yours";
   const pill = lv ? `<div class="imp ${lv}"><b>${LEVEL_NAMES[lv]}</b>${q.levelReason ? `<span class="why-l">${esc(q.levelReason)}</span>` : ""}</div>` : "";
   const pend = pendingActions(q.id);
   const pendAnswer = pend.filter((a) => a.type === "answer").pop() || null;
   const opts = (q.options || []).map((o) => {
-    // A multi question shows one set at a time: the staged set, else the one in flight, else the recorded one.
     const shadow = isMulti(q) && (s.answer || pendAnswer);
     const isRec = recKeys(q).includes(o.k), chosen = !shadow && keysOf(q.answer).includes(o.k), staged = keysOf(s.answer).includes(o.k), pending = !staged && !(isMulti(q) && s.answer) && keysOf(pendAnswer).includes(o.k);
-    return `<li class="opt${isRec ? (yours ? " lean" : " rec") : ""}${chosen ? " chosen" : ""}${staged ? " staged" : ""}${pending ? " pending" : ""}" data-opt="${esc(o.k)}"><span class="k">${esc(o.k)}</span><span>${isRec ? `<div class="tag">${yours ? "My lean" : "Recommended"}</div>` : ""}${md(o.text)}${yours ? "" : chipRow(o)}</span>${pending ? `<span class="check pending"><span class="spin"></span></span>` : `<span class="check">${CHECK}</span>`}</li>`;
+    return `<li class="opt${isRec ? (yours ? " lean" : " rec") : ""}${chosen ? " chosen" : ""}${staged ? " staged" : ""}${pending ? " pending" : ""}" data-opt="${esc(o.k)}"><span class="k">${esc(o.k)}</span><span>${isRec ? `<div class="tag">${yours ? "我的倾向" : "推荐"}</div>` : ""}${md(o.text)}${yours ? "" : chipRow(o)}</span>${pending ? `<span class="check pending"><span class="spin"></span></span>` : `<span class="check">${CHECK}</span>`}</li>`;
   }).join("") + (q.status === "answered" && q.answer && q.answer.kind === "text" && q.answer.text
-    ? `<li class="opt chosen text-answer"><span class="k"></span><span><div class="tag">Your answer</div>${md(q.answer.text)}</span><span class="check">${CHECK}</span></li>` : "")
+    ? `<li class="opt chosen text-answer"><span class="k"></span><span><div class="tag">你的回答</div>${md(q.answer.text)}</span><span class="check">${CHECK}</span></li>` : "")
     + (pendAnswer && pendAnswer.kind === "text" && pendAnswer.text
-    ? `<li class="opt pending text-answer"><span class="k"></span><span><div class="tag">Your answer · sending</div>${md(pendAnswer.text)}</span><span class="check pending"><span class="spin"></span></span></li>` : "");
-  const why = recKeys(q).length && yours ? `<p class="why lean"><b>Leaning ${esc(keyLabel(rec))}.</b> ${md(rec.why)}</p><p class="note-taste">This one is yours: the axes do not separate these options, so there are no ratings.</p>`
-    : recKeys(q).length ? `<p class="why"><b>Why ${esc(keyLabel(rec))}.</b> ${md(rec.why)}</p>`
-    : rec.text ? `<p class="why"><b>Suggested.</b> ${md(rec.text)}${rec.why ? " — " + md(rec.why) : ""}</p>` : rec.why ? `<p class="why">${md(rec.why)}</p>` : "";
+    ? `<li class="opt pending text-answer"><span class="k"></span><span><div class="tag">你的回答 · 发送中</div>${md(pendAnswer.text)}</span><span class="check pending"><span class="spin"></span></span></li>` : "");
+  const why = recKeys(q).length && yours ? `<p class="why lean"><b>倾向 ${esc(keyLabel(rec))}。</b> ${md(rec.why)}</p>`
+    : recKeys(q).length ? `<p class="why"><b>为什么选 ${esc(keyLabel(rec))}？</b> ${md(rec.why)}</p>`
+    : rec.text ? `<p class="why"><b>建议：</b>${md(rec.text)}${rec.why ? " —— " + md(rec.why) : ""}</p>` : rec.why ? `<p class="why">${md(rec.why)}</p>` : "";
   let stagedLine = "";
-  if (s.defer) stagedLine = "Staged: defer this question";
-  else if (s.reopen) stagedLine = "Staged: reopen this question";
-  else if (s.answer) stagedLine = s.answer.kind === "accept" ? `Staged: accept ${esc(keyLabel(s.answer))}` : keysOf(s.answer).length > 1 ? `Staged: options ${esc(keyLabel(s.answer))}` : keysOf(s.answer).length ? `Staged: option ${esc(keyLabel(s.answer))}` : `Staged text: “${esc(s.answer.text)}”`;
-  if (stagedLine) stagedLine = `<div class="staged-line">${stagedLine}<a href="#" id="clear-staged">clear</a></div>`;
-  const pendBits = pend.filter((a) => a.type === "defer" || a.type === "reopen").map((a) => a.type);
-  if (pendBits.length) stagedLine += `<div class="pending-line"><span class="spin"></span>Sent: ${pendBits.join(", ")} this question · waiting for the agent</div>`;
-  const controls = lk ? "" : `
+  if (s.defer) stagedLine = "待发送：暂缓此问题";
+  else if (s.reopen) stagedLine = "待发送：重新打开";
+  else if (s.answer) stagedLine = s.answer.kind === "accept" ? `待发送：接受推荐 ${esc(keyLabel(s.answer))}` : keysOf(s.answer).length > 1 ? `待发送：选择 ${esc(keyLabel(s.answer))}` : keysOf(s.answer).length ? `待发送：选项 ${esc(keyLabel(s.answer))}` : `待发送文本：“${esc(s.answer.text)}”`;
+  if (stagedLine) stagedLine = `<div class="staged-line">${stagedLine}<a href="#" id="clear-staged">撤销</a></div>`;
+  stagedLine += freeDraftHtml(d);
+  const pendBits = pend.filter((a) => a.type === "defer" || a.type === "reopen").map((a) => a.type === "defer" ? "暂缓" : "重开");
+  if (pendBits.length) stagedLine += `<div class="pending-line"><span class="spin"></span>已发送（${pendBits.join("、")}）· 等待 AI 处理</div>`;
+  stagedLine = `<div id="staged-slot">${stagedLine}</div>`;
+  const controls = qlk ? (lk && !isApproved() && q.status === "answered" ? `<div class="links"><a href="#" id="reopen">重新讨论此问题</a></div>` : "") : `
       <div class="answer-row">
-        <textarea id="free" placeholder="${q.status === "answered" ? "Change your answer, or add nuance…" : (q.options || []).length ? "Free-text answer, if none of the options fit…" : "Your answer…"}">${esc(d.free || "")}</textarea>
-        <button id="stage-text" type="button" title="Stage text (⌘↩)">Stage text</button>
+        <textarea id="free" placeholder="${q.status === "answered" ? "补充说明或修改你的回答…" : (q.options || []).length ? "如果选项都不合适，可直接输入你的答案…" : "输入你的回答…"}">${esc(d.free || "")}</textarea>
+        <div class="draft-hint">输入内容会随「发送」自动提交 · Ctrl/⌘ + Enter 直接发送</div>
       </div>
-      <div class="links">${isMulti(q) && recKeys(q).length > 1 ? `<a href="#" id="accept-rec">Accept the recommended ${esc(keyLabel(rec))}</a>` : ""}${isOpen(q) ? `<a href="#" id="defer">Defer this question</a>` : `<a href="#" id="reopen">Reopen this question</a>`}</div>`;
+      <div class="links">${isMulti(q) && recKeys(q).length > 1 ? `<a href="#" id="accept-rec">采用推荐组合 ${esc(keyLabel(rec))}</a>` : ""}${isOpen(q) ? `<a href="#" id="defer">暂缓此问题</a>` : `<a href="#" id="reopen">重新打开</a>`}</div>`;
   const exploring = isExploring(q.id);
   const gate = sendState(false);
   const exploreBtn = (q.options || []).length && !lk
-    ? `<button id="explore" type="button"${exploring || gate.disabled ? " disabled" : ""}${gate.disabled && gate.why ? ` title="${esc(gate.why)}"` : ""}>${exploring ? `<span class="spin"></span> Exploring…` : q.explore ? "Explore again" : "Explore deeper"}</button>` : "";
+    ? `<button id="explore" type="button"${exploring || gate.disabled ? " disabled" : ""}${gate.disabled && gate.why ? ` title="${esc(gate.why)}"` : ""}>${exploring ? `<span class="spin"></span> 分析中…` : q.explore ? "重新深入分析" : "深入分析"}</button>` : "";
   const picked = (q.status === "answered" && q.answer) || !!s.answer || !!pendAnswer;
-  main.innerHTML = `<article class="card${lk ? " locked" : ""}${picked ? " picked" : ""}">
+  main.innerHTML = `<article class="card${qlk ? " locked" : ""}${picked ? " picked" : ""}">
       <div class="crumb">${crumb.join("")}</div>
       ${pill}
       <div class="title-row"><h2>${esc(q.title)}</h2>${exploreBtn}</div>
       <p class="body">${md(q.body)}</p>
-      ${opts && isMulti(q) ? `<p class="multi-hint">Pick one or more</p>` : ""}
+      ${opts && isMulti(q) ? `<p class="multi-hint">可多选</p>` : ""}
       ${opts ? `<ul class="opts">${opts}</ul>` : ""}
       ${why}${stagedLine}${controls}
     </article>`;
-  main.querySelectorAll("[data-go]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); if (byId(a.dataset.go)) { selected = a.dataset.go; render(); } }));
-  if (lk) return;
+  main.querySelectorAll("[data-go]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); if (byId(a.dataset.go)) { finishedHome = false; selected = a.dataset.go; render(); } }));
+  const fhl = $("finish-home-link"); if (fhl) fhl.onclick = (e) => { e.preventDefault(); finishedHome = true; render(); };
+  const btd = $("back-to-doc"); if (btd) btd.onclick = (e) => { e.preventDefault(); backToDocAnchor(); };
+  const cl = $("clear-staged"); if (cl) cl.onclick = (e) => { e.preventDefault(); clearStaged(q.id); };
+  const ro = $("reopen"); if (ro) ro.onclick = (e) => { e.preventDefault(); stageReopen(q.id); };
+  if (qlk) return;
   main.querySelectorAll(".opt:not(.text-answer)").forEach((o) => (o.onclick = (e) => { if (e.target.closest("a")) return; if (isMulti(q)) toggleOption(q, o.dataset.opt); else stageAnswer(q.id, { kind: o.dataset.opt === rec.option ? "accept" : "option", option: o.dataset.opt }); }));
   const ar = $("accept-rec"); if (ar) ar.onclick = (e) => { e.preventDefault(); stageKeys(q, recKeys(q)); };
   const ex = $("explore"); if (ex) ex.onclick = () => explore(q.id);
-  $("stage-text").onclick = () => { const t = $("free").value.trim(); if (t) { (local.drafts[q.id] = local.drafts[q.id] || {}).free = ""; stageAnswer(q.id, { kind: "text", text: t }); } };
-  $("free").oninput = (e) => { (local.drafts[q.id] = local.drafts[q.id] || {}).free = e.target.value; save(); renderFooter(); };
-  const cl = $("clear-staged"); if (cl) cl.onclick = (e) => { e.preventDefault(); clearStaged(q.id); };
+  $("free").oninput = (e) => {
+    (local.drafts[q.id] = local.drafts[q.id] || {}).free = e.target.value;
+    save(); renderFooter();
+    // Update only the preview line so the textarea is never rebuilt mid-composition (IME).
+    const slot = $("staged-slot"); if (!slot) return;
+    const prev = slot.querySelector(".draft-free-line");
+    const html = freeDraftHtml(local.drafts[q.id]);
+    if (html) { if (prev) prev.outerHTML = html; else slot.insertAdjacentHTML("beforeend", html); }
+    else if (prev) prev.remove();
+  };
   const df = $("defer"); if (df) df.onclick = (e) => { e.preventDefault(); stageDefer(q.id); };
-  const ro = $("reopen"); if (ro) ro.onclick = (e) => { e.preventDefault(); stageReopen(q.id); };
 }
+
+// ================= Unified aside / footer / shell =================
+const reviewQs = () => (S && S.review && Array.isArray(S.review.questions) ? S.review.questions : []);
+const isDemoMode = () => !!(listener && (listener.via === "demo-ai" || listener.demo));
+const questionLocked = (q) => (typeof isApproved === "function" && isApproved()) || (locked() && !(q && q.status === "reopened"));
+
 function renderAside() {
-  const aside = $("aside");
-  if (activeView() === "visualize") return renderFeedback(aside);
+  $("aside-doc").hidden = mainView !== "doc";
+  const showQ = activeView() === "questions", showV = activeView() === "visualize";
+  $("aside-question").hidden = !showQ;
+  $("aside-visual").hidden = !showV;
+  // Dynamic discussion/feedback panes are disposable: empty inactive ones so document-wide
+  // selectors like `aside .msg` or `aside .head h3` never match hidden stale cards.
+  if (!showQ) $("aside-question").innerHTML = "";
+  if (!showV) $("aside-visual").innerHTML = "";
+  renderPendingZone();
+  if (showV) return renderFeedback($("aside-visual"));
+  const aside = $("aside-question");
   const q = byId(selected);
-  if (!q) { aside.innerHTML = ""; return; }
-  const s = local.staged[q.id] || {}; const lk = locked(); const d = local.drafts[q.id] || {};
+  if (!q) { aside.innerHTML = `<p class="empty" style="padding:20px 22px">暂无选中的问题。</p>`; return; }
+  const s = local.staged[q.id] || {}; const lk = questionLocked(q); const d = local.drafts[q.id] || {};
   const thread = Array.isArray(q.thread) ? q.thread : [];
-  const msgs = thread.map((m) => `<div class="msg ${m.who === "agent" ? "agent" : "user"}"><div class="who">${esc(m.who)}${m.at ? " · " + timeOf(m.at) : ""}</div><div class="text">${md(m.text)}</div></div>`).join("")
-    + pendingActions(q.id).filter((a) => a.type === "thread").map((a) => `<div class="msg user pending"><div class="who"><span class="spin"></span>you · sending</div><div class="text">${md(a.text)}</div></div>`).join("")
-    + (s.thread || []).map((t, i) => `<div class="msg user staged"><div class="who">you · staged</div><div class="text">${md(t)}</div>${lk ? "" : `<a href="#" class="rm" data-rm="${i}" title="Remove">×</a>`}</div>`).join("");
-  const rec = q.rec || {};
+  const msgs = thread.map((m) => `<div class="msg ${m.who === "agent" ? "agent" : "user"}"><div class="who">${m.who === "agent" ? "AI" : "你"}${m.at ? " · " + timeOf(m.at) : ""}</div><div class="text">${md(m.text)}</div></div>`).join("")
+    + pendingActions(q.id).filter((a) => a.type === "thread").map((a) => `<div class="msg user pending"><div class="who"><span class="spin"></span>你 · 发送中</div><div class="text">${md(a.text)}</div></div>`).join("")
+    + (s.thread || []).map((t, i) => `<div class="msg user staged"><div class="who">待发送补充</div><div class="text">${md(t)}</div>${lk ? "" : `<a href="#" class="rm" data-rm="${i}" title="移除">×</a>`}</div>`).join("");
   let explore = "";
   if (q.explore && Array.isArray(q.explore.rows) && q.explore.rows.length) {
     const li = (xs) => `<ul>${(Array.isArray(xs) ? xs : []).map((x) => `<li>${md(x)}</li>`).join("")}</ul>`;
-    explore = `<div class="explore-head">Pros and cons${q.explore.at ? " · " + timeOf(q.explore.at) : ""}</div>
-      <table class="procon"><thead><tr><th></th><th>Pros</th><th>Cons</th></tr></thead><tbody>${q.explore.rows.map((r) =>
+    explore = `<div class="explore-head">方案对比${q.explore.at ? " · " + timeOf(q.explore.at) : ""}</div>
+      <table class="procon"><thead><tr><th>方案</th><th>优点</th><th>缺点</th></tr></thead><tbody>${q.explore.rows.map((r) =>
         `<tr><td class="k${recKeys(q).includes(r.option) ? " rec" : ""}">${esc(r.option)}</td><td class="pro">${li(r.pros)}</td><td class="con">${li(r.cons)}</td></tr>`).join("")}</tbody></table>`;
   }
-  if (isExploring(q.id)) explore += `<div class="explore-wait"><span class="spin"></span> Exploring: the agent is writing a pros and cons table for this question.</div>`;
+  if (isExploring(q.id)) explore += `<div class="explore-wait"><span class="spin"></span> AI 正在整理各方案的优缺点…</div>`;
   aside.innerHTML = `
-    <div class="head"><h3>Discussion</h3><div class="sub">${esc(q.id).toUpperCase()} · ${esc(q.title)}<span class="count">${thread.length} message${thread.length === 1 ? "" : "s"}</span></div></div>
-    <div class="msgs">${explore}${msgs || (explore ? "" : `<div class="empty-thread">Nothing yet. Ask anything about this question; the agent answers here on the next send.</div>`)}</div>
-    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="Dig deeper on ${esc(q.id).toUpperCase()}…">${esc(d.thread || "")}</textarea><button id="stage-thread" type="button" title="Stage message (⌘↩)">Add to discussion</button></div>`}`;
+    <div class="head"><h3>讨论</h3><div class="sub">${esc(q.id).toUpperCase()} · ${esc(q.title)}<span class="count">${thread.length} 条</span></div></div>
+    <div class="msgs">${explore}${msgs || (explore ? "" : `<div class="empty-thread">${lk ? "访谈已完成后此问题为只读记录。" : "还没有讨论。对方案的疑问或补充可以直接写在下面，随下一次发送一起交流。"}</div>`)}</div>
+    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="补充或讨论 ${esc(q.id).toUpperCase()}…">${esc(d.thread || "")}</textarea><div class="draft-hint">输入即加入待发送 · Ctrl/⌘ + Enter 发送</div></div>`}`;
   aside.querySelectorAll("[data-rm]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); removeThread(q.id, Number(a.dataset.rm)); }));
   if (lk) return;
-  $("stage-thread").onclick = () => { const t = $("thread-in").value.trim(); if (t) stageThread(q.id, t); };
-  $("thread-in").oninput = (e) => { (local.drafts[q.id] = local.drafts[q.id] || {}).thread = e.target.value; save(); renderFooter(); };
+  const tin = $("thread-in");
+  if (tin) tin.oninput = (e) => { (local.drafts[q.id] = local.drafts[q.id] || {}).thread = e.target.value; save(); renderFooter(); };
 }
 function renderFeedback(aside) {
   const v = visual(); const lk = locked(); const d = local.drafts.__visual || {};
+  if (!v) { aside.innerHTML = ""; return; }
   const thread = Array.isArray(v.thread) ? v.thread : [];
-  const msgs = thread.map((m) => `<div class="msg ${m.who === "agent" ? "agent" : "user"}"><div class="who">${esc(m.who)}${m.at ? " · " + timeOf(m.at) : ""}</div><div class="text">${md(m.text)}</div></div>`).join("")
-    + pendingOfType("visual-feedback").map((a) => `<div class="msg user pending"><div class="who"><span class="spin"></span>you · sending</div><div class="text">${md(a.text)}</div></div>`).join("")
-    + local.vfeedback.map((t, i) => `<div class="msg user staged"><div class="who">you · staged</div><div class="text">${md(t)}</div>${lk ? "" : `<a href="#" class="rm" data-rmf="${i}" title="Remove">×</a>`}</div>`).join("");
+  const msgs = thread.map((m) => `<div class="msg ${m.who === "agent" ? "agent" : "user"}"><div class="who">${m.who === "agent" ? "AI" : "你"}${m.at ? " · " + timeOf(m.at) : ""}</div><div class="text">${md(m.text)}</div></div>`).join("")
+    + pendingOfType("visual-feedback").map((a) => `<div class="msg user pending"><div class="who"><span class="spin"></span>你 · 发送中</div><div class="text">${md(a.text)}</div></div>`).join("")
+    + local.vfeedback.map((t, i) => `<div class="msg user staged"><div class="who">待发送反馈</div><div class="text">${md(t)}</div>${lk ? "" : `<a href="#" class="rm" data-rmf="${i}" title="移除">×</a>`}</div>`).join("");
   aside.innerHTML = `
-    <div class="head"><h3>Visual feedback</h3><div class="sub">${v.kind === "diagram" ? "Diagram" : "Prototype"} · v${esc(v.version)}<span class="count">${thread.length} message${thread.length === 1 ? "" : "s"}</span></div></div>
-    <div class="msgs">${msgs || `<div class="empty-thread">Nothing yet. Say what is wrong or missing in the visual; the agent redraws it on the next send. If a note contradicts an answered question, that question is reopened for you.</div>`}</div>
-    ${lk ? "" : `<div class="compose"><textarea id="feedback-in" placeholder="Feedback on the visual…">${esc(d.thread || "")}</textarea><button id="stage-feedback" type="button" title="Stage feedback (⌘↩)">Add feedback</button></div>`}`;
+    <div class="head"><h3>可视化反馈</h3><div class="sub">${v.kind === "diagram" ? "架构图" : "原型"} · v${esc(v.version)}<span class="count">${thread.length} 条</span></div></div>
+    <div class="msgs">${msgs || `<div class="empty-thread">写下原型或图表需要调整的地方，点击发送后会请求重新绘制。若反馈与已答问题冲突，该问题会被重新打开。</div>`}</div>
+    ${lk ? "" : `<div class="compose"><textarea id="feedback-in" placeholder="对可视化的修改意见…">${esc(d.thread || "")}</textarea><div class="draft-hint">输入即加入待发送 · Ctrl/⌘ + Enter 发送</div></div>`}`;
   aside.querySelectorAll("[data-rmf]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); removeFeedback(Number(a.dataset.rmf)); }));
   if (lk) return;
-  $("stage-feedback").onclick = () => { const t = $("feedback-in").value.trim(); if (t) stageFeedback(t); };
-  $("feedback-in").oninput = (e) => { (local.drafts.__visual = local.drafts.__visual || {}).thread = e.target.value; save(); renderFooter(); };
-}
-function renderFooter() {
-  const n = stagedCount(); const list = $("staged-list");
-  const parts = Object.entries(local.staged).map(([id, s]) => {
-    const bits = [];
-    if (s.reopen) bits.push("reopen"); if (s.defer) bits.push("defer");
-    if (s.answer) bits.push(keysOf(s.answer).length ? "→ " + keyLabel(s.answer) : "→ text");
-    if (s.thread && s.thread.length) bits.push(`+${s.thread.length} msg`);
-    return `${esc(id).toUpperCase()} ${bits.join(" ")}`;
-  });
-  if (local.vfeedback.length) parts.push(`visual +${local.vfeedback.length} msg`);
-  for (const { id } of typedNotes()) parts.push(`${id === "__visual" ? "visual" : esc(id).toUpperCase()} +1 msg typed`);
-  const lp = lastPending();
-  const sent = !lp ? "" : unheard() ? `<span class="sent">Sent #${lp.seq} · queued until an agent listens</span>`
-    : `<span class="sent"><span class="spin"></span>Sent #${lp.seq} · waiting for the agent</span>`;
-  const loose = typedAnswers().map((id) => esc(id).toUpperCase());
-  const note = loose.length ? ` <span class="warn" id="unstaged-note">${loose.length > 1 ? "Typed answers on " + loose.join(", ") + " are" : "Typed answer on " + loose[0] + " is"} not staged and will not be sent; press Stage text to include ${loose.length > 1 ? "them" : "it"}.</span>` : "";
-  list.innerHTML = locked() ? "This grill is finished." : (n ? `<b>${n} staged</b> · ${parts.join(" · ")}${sent ? " · " + sent : ""}` : sent || "Nothing staged. Pick an option or write in the discussion.") + note;
-  const fa = $("finish-area");
-  if (locked()) fa.innerHTML = "";
-  else if (isFinishing()) fa.innerHTML = `<button id="finish" type="button" disabled><span class="spin"></span>Finishing…</button>`;
-  else if (confirmFinish) fa.innerHTML = `<span class="confirm">Finish this grill? Everything staged goes with it; the agent writes the design doc and stops. <button id="finish-yes" class="ready" type="button">Finish grill</button><button id="finish-no" type="button">Cancel</button></span>`;
-  else {
-    const a = (S && S.agent) || {}; const gate = sendState(false);
-    const ready = allSettled() && a.status !== "working" && !lp && !gone;
-    fa.innerHTML = `<button id="finish" type="button" class="${ready ? "ready" : ""}"${gate.disabled ? " disabled" : ""}${ready ? ` title="Every question is settled. Finish writes the design doc."` : gate.disabled && gate.why ? ` title="${esc(gate.why)}"` : ""}>Finish grill</button>`;
-  }
-  const f = $("finish"); if (f && !f.disabled) f.onclick = () => { confirmFinish = true; render(); };
-  const fy = $("finish-yes"); if (fy) fy.onclick = finishNow;
-  const fn = $("finish-no"); if (fn) fn.onclick = () => { confirmFinish = false; render(); };
-  renderSend();
-}
-function renderSend() {
-  const { disabled, why } = sendState(); const n = stagedCount(); const b = $("send");
-  b.disabled = disabled; b.textContent = n ? `Send ${n} to Agent` : "Send to Agent";
-  $("send-why").textContent = why;
+  const fin = $("feedback-in");
+  if (fin) fin.oninput = (e) => { local.drafts.__visual = local.drafts.__visual || {}; local.drafts.__visual.thread = e.target.value; save(); renderFooter(); };
 }
 
-$("send").onclick = send;
-$("intent").onclick = () => { if ($("intent").classList.contains("show")) { intentOpen = !intentOpen; render(); } };
-$("use-subagent").onchange = (e) => { local.subagent = e.target.checked; commit(); };
-$("visualize").onclick = () => { if (hasVisual()) { local.view = activeView() === "visualize" ? "questions" : "visualize"; commit(); } else visualize(); };
-$("terms-toggle").onclick = () => { $("levels").classList.remove("show"); $("terms").classList.toggle("show"); };
-$("levels-toggle").onclick = () => { $("terms").classList.remove("show"); $("levels").classList.toggle("show"); };
-// ---- theme: data-theme forces light/dark; "system" follows the OS via light-dark() ----
+function renderFooter() {
+  const ft = document.querySelector("footer");
+  ft.hidden = false;
+  if (locked()) confirmFinish = false;
+  const n = stagedCount(); const list = $("staged-list");
+  const chips = [];
+  for (const [id, s] of Object.entries(local.staged)) {
+    const bits = [];
+    if (s.reopen) bits.push("重开"); if (s.defer) bits.push("暂缓");
+    if (s.answer) bits.push(keysOf(s.answer).length ? "→ " + keyLabel(s.answer) : "→ 文本");
+    if (s.thread && s.thread.length) bits.push(`补充 ×${s.thread.length}`);
+    chips.push(`<button type="button" class="staged-chip" data-rm-staged="${esc(id)}" title="从待发送中移除">${esc(id).toUpperCase()} ${esc(bits.join(" "))} ×</button>`);
+  }
+  if (local.vfeedback.length) chips.push(`<button type="button" class="staged-chip" data-rm-vfb="1" title="清空可视化反馈">可视化反馈 ×${local.vfeedback.length} ×</button>`);
+  for (const { id } of typedNotes()) chips.push(`<button type="button" class="staged-chip" data-rm-draft="thread:${esc(id)}" title="移除这条文字草稿">${id === "__visual" ? "可视化" : esc(id).toUpperCase()} 补充草稿 ×</button>`);
+  for (const id of typedAnswers()) chips.push(`<button type="button" class="staged-chip" data-rm-draft="free:${esc(id)}" title="移除文本回答草稿">${esc(id.toUpperCase())} 文本草稿 ×</button>`);
+  const lp = lastPending();
+  const sent = !lp ? "" : unheard() ? `<span class="sent">已发送 #${lp.seq} · 排队等待 AI</span>`
+    : `<span class="sent"><span class="spin"></span>已发送 #${lp.seq} · 等待 AI 处理</span>`;
+  const drafts = anns.filter((a) => a.status === "draft").length;
+  const draftChip = drafts ? `<button type="button" class="staged-chip" data-show-anns="1" title="查看右侧草稿批注">批注草稿 ×${drafts}</button>` : "";
+  list.innerHTML = (n ? `<span>待发送 <b>${n}</b> 项</span>${chips.join("")}` : sent || `<span style="color:var(--ink-3)">${locked() ? "评审设计文档：批注、回答追问后确认执行" : "选择选项或输入文字后，统一发送给 AI"}</span>`) + (n && sent ? sent : "") + (draftChip && !n ? `<span style="margin-left:8px">${draftChip}</span>` : "");
+  const fa = $("finish-area");
+  fa.hidden = locked() || mainView === "doc";
+  if (!fa.hidden) {
+    if (isFinishing()) fa.innerHTML = `<button id="finish" type="button" disabled><span class="spin"></span>正在完成…</button>`;
+    else if (confirmFinish) fa.innerHTML = `<div class="confirm" role="dialog" aria-label="完成访谈确认"><div>确认完成访谈并生成设计文档？待发送的 ${n} 项内容会一并提交，之后进入文档评审。</div><div class="confirm-btns"><button id="finish-no" type="button">再想想</button><button id="finish-yes" class="ready" type="button">确认完成访谈</button></div></div>`;
+    else {
+      const a = (S && S.agent) || {}; const gate = sendState(false);
+      const ready = allSettled() && a.status !== "working" && !lp && !gone;
+      fa.innerHTML = `<button id="finish" type="button" class="${ready ? "ready" : ""}"${gate.disabled ? " disabled" : ""}${ready ? ` title="所有问题已确定，点击生成设计文档。"` : gate.disabled && gate.why ? ` title="${esc(gate.why)}"` : ""}>完成访谈</button>`;
+    }
+    const f = $("finish"); if (f && !f.disabled) f.onclick = () => { confirmFinish = true; render(); };
+    const fy = $("finish-yes"); if (fy) fy.onclick = finishNow;
+    const fn = $("finish-no"); if (fn) fn.onclick = () => { confirmFinish = false; render(); };
+  }
+  syncActionBar();
+}
+function renderSend() { syncActionBar(); }
+
+// One bottom bar, mutually exclusive primary buttons, clear lock reason.
+function syncActionBar() {
+  const sendBtn = $("send"), approveBtn = $("approve-doc"), hintEl = $("review-hint");
+  const drafts = anns.filter((a) => a.status === "draft").length;
+  const approved = isApproved();
+  const n = stagedCount();
+  const gate = sendState();
+  // Send button: present in questions/visual; in doc view only if interview items staged.
+  // After Finish it reappears only when a question is reopened or reopen items are staged.
+  const reopenActive = qs().some((q) => q && q.status === "reopened");
+  sendBtn.hidden = approved || (mainView === "doc" ? n === 0 : (locked() && !reopenActive && n === 0));
+  if (inFlight) { sendBtn.disabled = true; sendBtn.textContent = "发送中…"; }
+  else { sendBtn.disabled = gate.disabled; sendBtn.textContent = n ? `发送 (${n})` : "发送给 AI"; }
+
+  submitBtn.disabled = drafts === 0 || approved || submittingAnns;
+  submitBtn.textContent = drafts ? `提交 ${drafts} 条批注给 AI` : "提交批注给 AI";
+
+  const openAsks = reviewQs().filter((q) => q && q.status === "open" && !askPending.has(q.id)).length;
+  const reopenedQs = qs().filter((q) => q && q.status === "reopened").length;
+  const pendingAsks = askPending.size;
+  approveBtn.classList.toggle("approved", approved);
+  approveBtn.textContent = approved ? "已提交执行指令" : "确认文档并开始执行";
+  approveBtn.title = "确认后 AI 将按此文档开始开发（需二次确认）";
+
+  let hint = "";
+  let approveShown = false;
+  const showInThisView = docReviewAllowed() && (mainView === "doc" || locked());
+  if (drafts > 0 && !approved) {
+    approveBtn.hidden = true; approveBtn.disabled = true;
+    hint = `先提交草稿批注（${drafts} 条）；AI 修改并复查后才能确认执行。`;
+    submitBtn.hidden = !showInThisView || !sendBtn.hidden;
+  } else {
+    submitBtn.hidden = true;
+    approveShown = showInThisView && (mainView === "doc" || sendBtn.hidden);
+    approveBtn.hidden = !approveShown;
+    if (approved) {
+      approveBtn.disabled = true;
+      hint = isDemoMode() ? "已确认（演示模式不会启动真实开发或关闭服务）。" : "执行指令已发送，AI 将按文档开始开发。";
+    } else {
+      // Compose every active lock reason so a pending question never hides a reopened one.
+      const reasons = [];
+      if (isAwaitingAnswer()) reasons.push(askPending.size && !openAsks ? `已回复，等待 AI 处理剩余 ${pendingAsks} 条追问` : `还有 ${openAsks} 条 AI 追问待回答`);
+      if (reopenedQs > 0) reasons.push(`有 ${reopenedQs} 个访谈问题已重新打开，回答并同步文档后才能确认`);
+      if (isAwaitingReview()) reasons.push(isDemoMode() ? "AI 正在修改文档，完成后会自动加载新版本" : "等待文档更新：请加载最新版本并复查修改后再确认");
+      if (reasons.length) {
+        approveBtn.disabled = true;
+        hint = reasons.join("；") + "。";
+      } else {
+        approveBtn.disabled = submittingAnns || approvingDoc || !docExists && !(BOOT && BOOT.exists);
+        if (!docExists && !(BOOT && BOOT.exists)) hint = "设计文档尚未生成，生成后可在此确认开始执行。";
+        else hint = isDemoMode() ? "文档已就绪（演示模式：可继续批注，或体验确认流程）。" : "批注与追问已处理完毕，可确认开始执行。";
+      }
+    }
+  }
+  hintEl.textContent = hint;
+  hintEl.hidden = !(mainView === "doc" && (approveShown || drafts > 0 || isApproved()));
+  $("send-why").textContent = sendBtn.hidden ? "" : (sendError || gate.why || "");
+  $("kbd-hint").hidden = sendBtn.hidden && hintEl.hidden;
+  updateDocTab();
+}
+
+// ================= View tabs & URL routing =================
+function viewUrl(v) {
+  const sp = new URLSearchParams(location.search);
+  sp.delete("view");
+  const s = sp.toString();
+  const hash = v === "doc" ? "#doc" : v === "visual" ? "#visual" : "";
+  return location.pathname + (s ? "?" + s : "") + hash;
+}
+function applyMainView(v, { push = false, replace = false } = {}) {
+  if (v === "doc" && !docReviewAllowed()) v = "questions";
+  if (v === "visual" && !hasVisual()) v = "questions";
+  mainView = v;
+  local.view = v === "visual" ? "visualize" : "questions";
+  if (storeKey) save();
+  if (mainView !== "doc") { closeToc(); hideToolbar(); }
+  const nextUrl = viewUrl(mainView);
+  const curUrl = location.pathname + location.search + location.hash;
+  if (push && nextUrl !== curUrl) history.pushState({ askView: mainView }, "", nextUrl);
+  else if (replace && nextUrl !== curUrl) history.replaceState({ askView: mainView }, "", nextUrl);
+  if (S) render();
+  else {
+    document.body.classList.toggle("doc-open", mainView === "doc");
+    document.body.classList.toggle("visualize", mainView === "visual");
+    $("doc-view").hidden = mainView !== "doc";
+    $("questions-canvas").hidden = mainView === "doc";
+    $("questions-nav").hidden = mainView === "doc";
+    $("toc-panel").hidden = mainView !== "doc";
+    updateDocTab();
+  }
+}
+function switchView(v, { push = true } = {}) { applyMainView(v, { push }); }
+function syncViewFromUrl() {
+  const v = location.hash === "#doc" ? "doc" : location.hash === "#visual" ? "visual" : "questions";
+  if (v !== mainView) applyMainView(v, { push: false });
+}
+function initViewFromBoot() {
+  const qpView = new URLSearchParams(location.search).get("view");
+  let v = (location.hash === "#doc" || qpView === "doc") ? "doc" : (location.hash === "#visual" || local.view === "visualize") ? "visual" : "questions";
+  if (v === "doc" && !docReviewAllowed()) v = "questions";
+  applyMainView(v, { push: false, replace: true });
+}
+function openDocView({ push = true } = {}) { switchView("doc", { push }); }
+function closeDocView({ fromPop = false } = {}) { if (fromPop) applyMainView("questions"); else switchView("questions"); }
+window.addEventListener("popstate", syncViewFromUrl);
+window.addEventListener("hashchange", syncViewFromUrl);
+
+function updateDocTab() {
+  const tq = $("tab-questions"), dt = $("doc-open");
+  tq.textContent = locked() ? "问答记录" : "访谈问答";
+  tq.classList.toggle("active", mainView !== "doc");
+  tq.setAttribute("aria-selected", mainView !== "doc" ? "true" : "false");
+  const canReview = docReviewAllowed();
+  const hasDoc = docExists || (BOOT && BOOT.exists) || mainView === "doc";
+  dt.hidden = !(canReview && hasDoc);
+  dt.classList.toggle("active", mainView === "doc");
+  dt.setAttribute("aria-selected", mainView === "doc" ? "true" : "false");
+  if (dt.hidden && mainView === "doc") dt.hidden = false; // keep tab visible while doc view is open
+  const openAsks = reviewQs().filter((q) => q && q.status === "open" && !askPending.has(q.id)).length;
+  const draftN = anns.filter((a) => a.status === "draft").length;
+  const total = openAsks + draftN;
+  const badge = $("doc-tab-badge");
+  badge.hidden = total === 0;
+  badge.textContent = String(total);
+  dt.title = total ? `设计文档（${openAsks} 条 AI 追问、${draftN} 条草稿批注待处理）` : "审阅设计文档";
+  $("toc-toggle").hidden = mainView !== "doc";
+  const mm = $("more-menu"); mm.hidden = mainView !== "doc"; if (mm.hidden) mm.open = false;
+  document.body.classList.toggle("doc-open", mainView === "doc");
+  $("doc-view").hidden = mainView !== "doc";
+  $("questions-canvas").hidden = mainView === "doc";
+  $("questions-nav").hidden = mainView === "doc";
+  $("toc-panel").hidden = mainView !== "doc";
+  renderDocEmpty();
+}
+function renderDocEmpty() {
+  if (!(BOOT && BOOT.exists) && !docExists && !content.dataset.loaded && !content.textContent.trim()) {
+    $("doc-view").classList.add("doc-empty");
+    content.innerHTML = `<h2>设计文档尚未生成</h2><p>完成访谈后，AI 会把设计文档写入磁盘并出现在这里；也可以先在右侧处理批注或评审追问。</p><p><code>${esc(reviewDocPath() || (S && S.doc) || "")}</code></p>`;
+  }
+}
+
+// ================= Theme =================
 const THEMES = ["system", "light", "dark"];
 let theme = document.documentElement.dataset.theme || "system";
 const applyTheme = () => {
   document.documentElement.dataset.theme = theme;
   const b = $("theme-toggle");
   b.dataset.mode = theme;
-  b.title = b.ariaLabel = `Theme: ${theme} — click to change`;
+  const label = theme === "system" ? "跟随系统" : theme === "light" ? "浅色" : "深色";
+  b.title = b.ariaLabel = `主题：${label}（点击切换）`;
 };
+
+// ================= Unified keyboard handling =================
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (!$("approve-modal").hidden) { closeApproveModal(); return; }
+    const mm = $("more-menu"); if (mm && mm.open) { mm.open = false; return; }
+    if (document.body.classList.contains("toc-open")) { closeToc(); return; }
+    if ($("terms").classList.contains("show") || $("levels").classList.contains("show")) { $("terms").classList.remove("show"); $("levels").classList.remove("show"); return; }
+    const vm = $("vis-menu"); if (vm && vm.open) { vm.open = false; return; }
+    if (intentOpen) { intentOpen = false; $("intent").classList.remove("open"); return; }
+    if (confirmFinish) { confirmFinish = false; render(); return; }
+    if (!composer.hidden) { closeComposer(); return; }
+    if (editingId !== null) { editingId = null; renderReview(); return; }
+    if (!toolbar.hidden) { hideToolbar(); return; }
+    if (window.CSS && CSS.highlights && CSS.highlights.has("ask-target")) { CSS.highlights.delete("ask-target"); return; }
+    if (mainView === "doc") switchView("questions");
+    return;
+  }
+  if (!((e.metaKey || e.ctrlKey) && e.key === "Enter")) return;
+  e.preventDefault();
+  if (e.target && e.target.matches && e.target.matches("textarea[data-ask-input]")) { sendAskAnswer(e.target.dataset.askInput, e.target.value); return; }
+  if (mainView === "doc" && !composer.hidden) { saveAnnotation(); return; }
+  const sendBtn = $("send");
+  if (!sendBtn.hidden && !sendBtn.disabled) { send(); return; }
+  if (!submitBtn.hidden && !submitBtn.disabled) { submitBtn.click(); }
+});
+
+// ================= Document review module (ported from doc.html) =================
+const content = $("doc-content");
+const annListEl = $("ann-list");
+const submitBtn = $("submit-anns");
+const composer = $("composer");
+const annText = $("ann-text");
+const toolbar = $("sel-toolbar");
+const toastEl = $("toast");
+
+const DOC_SESSION = (BOOT && BOOT.session) || "";
+let reviewDocPathStr = (BOOT && BOOT.path) || "";
+const reviewDocPath = () => reviewDocPathStr || (S && S.doc) || "";
+
+const STORE_KEY = "ask:doc-anns:" + DOC_SESSION;
+const REVIEW_KEY = "ask:doc-review:" + DOC_SESSION;
+const ASK_PENDING_KEY = "ask:doc-ask-pending:" + DOC_SESSION;
+
+let anns = loadAnns();
+let pendingRange = null;
+let editingId = null;
+let activeId = null;
+let loadedMtime = Number(BOOT && BOOT.mtimeMs) || 0;
+let review = loadReview();
+const askPending = loadAskPending();
+let submittingAnns = false, approvingDoc = false, reloadingDoc = false, lastAutoToastMtime = 0;
+let toastTimer = 0;
+
+if (review.awaitingMtime && loadedMtime > review.awaitingMtime) { delete review.awaitingMtime; saveReview(); }
+
+function loadReview() { try { return JSON.parse(localStorage.getItem(REVIEW_KEY) || "{}") || {}; } catch { return {}; } }
+function saveReview() { try { localStorage.setItem(REVIEW_KEY, JSON.stringify(review)); } catch {} }
+function loadAnns() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || "[]");
+    return Array.isArray(raw) ? raw.filter((a) => a && typeof a.quote === "string" && typeof a.comment === "string") : [];
+  } catch { return []; }
+}
+function saveAnns() { try { localStorage.setItem(STORE_KEY, JSON.stringify(anns)); } catch {} }
+function loadAskPending() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ASK_PENDING_KEY) || "[]");
+    return new Map(Array.isArray(raw) ? raw.filter(([id, p]) => id && p && typeof p.answer === "string") : []);
+  } catch { return new Map(); }
+}
+function saveAskPending() { try { localStorage.setItem(ASK_PENDING_KEY, JSON.stringify([...askPending.entries()])); } catch {} }
+
+const isApproved = () => !!review.approved;
+const isAwaitingReview = () => !!review.awaitingMtime && loadedMtime <= review.awaitingMtime;
+const isAwaitingAnswer = () => askPending.size > 0 || reviewQs().some((q) => q.status === "open");
+
+function toast(msg, error = false) {
+  clearTimeout(toastTimer);
+  toastEl.textContent = msg;
+  toastEl.className = "toast" + (error ? " error" : "");
+  toastEl.hidden = false;
+  toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4200);
+}
+
+function pointAt(root, offset) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node, acc = 0;
+  while ((node = walker.nextNode())) {
+    const len = node.data.length;
+    if (offset <= acc + len) return { node, offset: Math.max(0, offset - acc) };
+    acc += len;
+  }
+  return null;
+}
+function rangeAt(root, start, end) {
+  const a = pointAt(root, start), b = pointAt(root, end);
+  if (!a || !b) return null;
+  const r = document.createRange();
+  r.setStart(a.node, a.offset);
+  r.setEnd(b.node, b.offset);
+  return r;
+}
+function rangeOf(a) {
+  if (!a || !a.quote) return null;
+  const text = content.textContent;
+  let idx = -1;
+  if (Number.isFinite(a.start)) {
+    const hit = text.indexOf(a.quote, Math.max(0, a.start - 500));
+    if (hit >= 0 && hit <= a.start + 500) idx = hit;
+  }
+  if (idx < 0) idx = text.indexOf(a.quote);
+  if (idx < 0) return null;
+  return rangeAt(content, idx, idx + a.quote.length);
+}
+function sectionOf(node) {
+  const headings = [...content.querySelectorAll("h1,h2,h3,h4,h5,h6")];
+  let last = "";
+  for (const h of headings) {
+    if (h === node || h.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) last = h.textContent.trim();
+  }
+  return last;
+}
+function anchorFor(range) {
+  const quote = range.toString();
+  if (!quote.trim()) return null;
+  const pre = document.createRange();
+  pre.selectNodeContents(content);
+  pre.setEnd(range.startContainer, range.startOffset);
+  const start = pre.toString().length;
+  const text = content.textContent;
+  return {
+    quote, start, end: start + quote.length,
+    prefix: text.slice(Math.max(0, start - 60), start),
+    suffix: text.slice(start + quote.length, start + quote.length + 60),
+    section: sectionOf(range.startContainer),
+  };
+}
+function paintHighlights() {
+  if (!(window.CSS && CSS.highlights && window.Highlight)) return;
+  if (mainView !== "doc") { CSS.highlights.delete("ann"); CSS.highlights.delete("ann-active"); return; }
+  const ranges = [];
+  let active = null;
+  for (const a of anns) {
+    const r = rangeOf(a);
+    if (!r) continue;
+    if (a.id === activeId) active = r; else ranges.push(r);
+  }
+  CSS.highlights.set("ann", new Highlight(...ranges));
+  if (active) CSS.highlights.set("ann-active", new Highlight(active));
+  else CSS.highlights.delete("ann-active");
+}
+function card(a, n) {
+  const locateAttrs = `data-act="locate" data-id="${esc(a.id)}" title="定位并高亮原文（第 ${n} 条批注）" aria-label="定位到第 ${n} 条批注的位置"`;
+  if (a.id === editingId && a.status !== "submitted") {
+    return `<div class="ann-card" data-id="${esc(a.id)}"><div class="ann-head"><button type="button" class="ann-num" ${locateAttrs}>${n}</button><div class="ann-quote">${esc(a.quote)}</div></div>` +
+      `<textarea data-edit="${esc(a.id)}" rows="4">${esc(a.comment)}</textarea>` +
+      `<div class="ann-actions"><button type="button" data-act="cancel-edit">取消</button>` +
+      `<button type="button" data-act="save-edit" data-id="${esc(a.id)}">保存</button></div></div>`;
+  }
+  const lost = !rangeOf(a);
+  const badge = lost ? "锚点已失效" : a.status === "submitted" ? `已提交${a.seq ? " #" + esc(a.seq) : ""}` : "待提交";
+  const badgeCls = lost ? "badge lost" : a.status === "submitted" ? "badge submitted" : "badge";
+  const quote = a.quote.length > 110 ? a.quote.slice(0, 110) + "…" : a.quote;
+  const actions = a.status === "submitted" ? "" :
+    `<div class="ann-actions"><button type="button" data-act="edit" data-id="${esc(a.id)}">编辑</button>` +
+    `<button type="button" class="danger" data-act="del" data-id="${esc(a.id)}">删除</button></div>`;
+  return `<div class="ann-card${a.status === "submitted" ? " submitted" : ""}" data-id="${esc(a.id)}">` +
+    `<div class="ann-head"><button type="button" class="ann-num" ${locateAttrs}>${n}</button><div class="ann-quote" ${locateAttrs}>${esc(quote)}</div></div>` +
+    `<div class="ann-comment">${esc(a.comment)}</div>` +
+    `<div class="ann-meta"><span class="${badgeCls}">${badge}</span>${a.section ? `<span class="ann-sec" title="${esc(a.section)}">${esc(a.section)}</span>` : ""}</div>` +
+    actions + `</div>`;
+}
+function renderReview() {
+  $("ann-count").textContent = String(anns.length);
+  $("ann-empty").hidden = anns.length > 0;
+  const editVals = new Map();
+  annListEl.querySelectorAll("textarea[data-edit]").forEach((t) => editVals.set(t.dataset.edit, t.value));
+  const actEl = document.activeElement;
+  const focusEdit = actEl && annListEl.contains(actEl) && actEl.dataset ? actEl.dataset.edit : null;
+  const editSel = focusEdit ? { s: actEl.selectionStart, e: actEl.selectionEnd } : null;
+  annListEl.innerHTML = anns.map((a, i) => card(a, i + 1)).join("");
+  for (const [id, val] of editVals) {
+    const t = annListEl.querySelector('textarea[data-edit="' + CSS.escape(id) + '"]');
+    if (t && anns.find((a) => a.id === id && a.status !== "submitted")) t.value = val;
+  }
+  if (focusEdit) {
+    const t = annListEl.querySelector('textarea[data-edit="' + CSS.escape(focusEdit) + '"]');
+    if (t) { try { t.focus(); if (editSel) t.setSelectionRange(editSel.s, editSel.e); } catch {} }
+  }
+  renderAskLists();
+  paintHighlights();
+  syncActionBar();
+  scheduleOverlay();
+}
+
+function visibleReviewQuestions() {
+  return reviewQs().filter((q) => q && (q.status === "open" || askPending.has(q.id)));
+}
+function askCardHtml(q, contextMode) {
+  const pending = askPending.get(q.id);
+  const sec = q.section ? `<div class="ask-sec"><span>${esc(q.section)}</span><span>${q.quote ? "点引用定位 ↗" : ""}</span></div>` : "";
+  const context = q.quote
+    ? `${sec}<button type="button" class="ask-context" data-act="ask-locate" data-id="${esc(q.id)}" title="在正文中定位并高亮这段引用">${esc(q.quote.length > 120 ? q.quote.slice(0, 120) + "…" : q.quote)}${q.comment ? "\n批注：" + esc(q.comment) : ""}</button>`
+    : sec;
+  if (pending) {
+    const offline = listener && listener.listening === false && !isDemoMode();
+    const statusHtml = offline
+      ? `<div class="ask-sent offline">已排队，但 AI 未在监听：回答暂不会生效（可在终端运行 /ask review 恢复）。</div>`
+      : isDemoMode()
+        ? `<div class="ask-sent">✓ 已收到回复：${esc(pending.answer)}<br>模拟 AI 正在修改文档…</div>`
+        : `<div class="ask-sent">✓ 已回复：${esc(pending.answer)}${pending.seq ? ` <span>（#${pending.seq}）</span>` : ""}<br>正在等待 AI 处理并更新文档…</div>`;
+    return `<div class="ask-card pending" data-id="${esc(q.id)}">${context}<div class="ask-q">${esc(q.question)}</div>${statusHtml}</div>`;
+  }
+  const linked = q.q && byId(q.q);
+  const linkedBar = linked
+    ? `<div class="ask-linked"><button type="button" class="ask-link-btn" data-act="ask-go-q" data-id="${esc(q.id)}" data-q="${esc(linked.id)}">关联 ${esc(linked.id.toUpperCase())}：${esc(linked.title.length > 16 ? linked.title.slice(0, 16) + "…" : linked.title)}</button></div>`
+    : "";
+  const options = Array.isArray(q.options) && q.options.length
+    ? `<div class="ask-options">${q.options.map((o) => `<button type="button" data-act="ask-answer" data-id="${esc(q.id)}" data-answer="${esc(o)}">${esc(o)}</button>`).join("")}</div>`
+    : "";
+  return `<div class="ask-card" data-id="${esc(q.id)}">${context}${linkedBar}<div class="ask-rec">建议：${esc(q.rec || "")}</div>` +
+    `<div class="ask-q">${esc(q.question)}</div>${options}` +
+    `<div class="ask-reply"><textarea data-ask-input="${esc(q.id)}" rows="2" placeholder="直接回复（或点选上面的选项）…"></textarea>` +
+    `<button class="primary" type="button" data-act="ask-answer" data-id="${esc(q.id)}">发送回答</button></div></div>`;
+}
+function replaceAskList(el, html) {
+  const values = new Map();
+  el.querySelectorAll("textarea[data-ask-input]").forEach((t) => { if (t.value) values.set(t.dataset.askInput, t.value); });
+  const act = document.activeElement;
+  const focusId = act && el.contains(act) && act.dataset ? act.dataset.askInput : null;
+  const sel = focusId ? { s: act.selectionStart, e: act.selectionEnd } : null;
+  el.innerHTML = html;
+  for (const [id, val] of values) {
+    const t = el.querySelector(`textarea[data-ask-input="${CSS.escape(id)}"]`);
+    if (t) t.value = val;
+  }
+  if (focusId) {
+    const t = el.querySelector(`textarea[data-ask-input="${CSS.escape(focusId)}"]`);
+    if (t) { try { t.focus(); if (sel) t.setSelectionRange(sel.s, sel.e); } catch {} }
+  }
+}
+function renderAskLists() {
+  const visible = visibleReviewQuestions();
+  const box = $("ask-box");
+  box.hidden = visible.length === 0;
+  $("ask-count").textContent = visible.length ? String(visible.length) : "";
+  replaceAskList($("ask-list"), visible.map((q) => askCardHtml(q, "doc")).join(""));
+  renderPendingZone();
+}
+function renderPendingZone() {
+  const zone = $("aside-pending");
+  if (mainView === "doc") { zone.hidden = true; $("pending-ask-list").innerHTML = ""; return; }
+  const visible = visibleReviewQuestions();
+  zone.hidden = visible.length === 0;
+  if (zone.hidden) { $("pending-ask-list").innerHTML = ""; return; }
+  $("pending-ask-count").textContent = String(visible.length);
+  replaceAskList($("pending-ask-list"), visible.map((q) => askCardHtml(q, "pending")).join(""));
+  $("pending-more-link").hidden = false;
+  $("pending-back-doc").hidden = !lastDocAnchor;
+  $("pending-ask-list").querySelectorAll(".ask-card").forEach((c) => c.classList.toggle("pinned-ask", pinnedAskIds.has(c.dataset.id)));
+}
+
+function syncAskPendingFromState() {
+  const list = reviewQs();
+  const byQid = new Map(list.map((q) => [q && q.id, q]));
+  const handled = Number(S && S.agent && S.agent.handled) || 0;
+  let changed = false;
+  for (const id of [...askPending.keys()]) {
+    const q = byQid.get(id), p = askPending.get(id);
+    if (!q || q.status !== "open" || (p && p.seq && handled >= p.seq)) { askPending.delete(id); changed = true; }
+  }
+  if (changed) saveAskPending();
+}
+async function sendAskAnswer(id, answer) {
+  const text = String(answer || "").trim();
+  if (!text) { toast("先写下回答，或点选一个选项", true); return; }
+  if (askPending.has(id)) { toast("该追问的回答已发送，正在等待 AI 处理…"); return; }
+  if (isApproved()) { toast("文档已确认执行，不能再回复追问。", true); return; }
+  askPending.set(id, { answer: text, at: Date.now() });
+  saveAskPending();
+  renderAskLists(); syncActionBar();
+  try {
+    const r = await fetch(withToken("/send"), {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ actions: [{ type: "doc-answer", id, answer: text }] }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+    const p = askPending.get(id);
+    if (p) p.seq = data.seq;
+    saveAskPending();
+    renderAskLists(); syncActionBar();
+    toast(`已回复追问（#${data.seq}），等待 AI 处理并更新文档。`);
+  } catch (err) {
+    askPending.delete(id);
+    saveAskPending();
+    renderAskLists(); syncActionBar();
+    toast("回复失败：" + err.message, true);
+  }
+}
+function handleAskContainerClick(e) {
+  const goQ = e.target.closest("[data-act='ask-go-q']");
+  if (goQ) { e.preventDefault(); goToLinkedQuestion(goQ.dataset.q, goQ.dataset.id); return; }
+  const loc = e.target.closest("[data-act='ask-locate']");
+  if (loc) { const q = reviewQs().find((x) => x.id === loc.dataset.id); if (q) locateReviewQuestion(q); return; }
+  const btn = e.target.closest("[data-act='ask-answer']");
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const scope = e.currentTarget;
+  const ta = scope.querySelector(`textarea[data-ask-input="${CSS.escape(id)}"]`);
+  const answer = btn.dataset.answer !== undefined ? btn.dataset.answer : (ta ? ta.value : "");
+  sendAskAnswer(id, answer);
+}
+function handleAskContainerKeydown(e) {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && e.target.matches("textarea[data-ask-input]")) {
+    e.preventDefault(); e.stopPropagation(); sendAskAnswer(e.target.dataset.askInput, e.target.value);
+  }
+}
+
+const pinnedAskIds = new Set();
+function goToLinkedQuestion(qId, askId) {
+  if (!qId || !byId(qId)) { toast("关联的访谈问题不存在", true); return; }
+  if (askId) pinnedAskIds.add(askId);
+  selected = qId;
+  finishedHome = false;
+  lastDocAnchor = { scrollTop: $("doc-scroll").scrollTop, headingId: currentHeadingId() };
+  switchView("questions");
+}
+let lastDocAnchor = null;
+function currentHeadingId() {
+  const heads = [...content.querySelectorAll("h1,h2,h3,h4")];
+  const scroller = $("doc-scroll");
+  const top = scroller.getBoundingClientRect().top + 40;
+  let activeId = "";
+  for (const h of heads) if (h.getBoundingClientRect().top <= top) activeId = h.id;
+  return activeId;
+}
+function backToDocAnchor() {
+  switchView("doc");
+  const scroller = $("doc-scroll");
+  if (lastDocAnchor && Number.isFinite(lastDocAnchor.scrollTop)) {
+    requestAnimationFrame(() => { scroller.scrollTop = lastDocAnchor.scrollTop; scheduleOverlay(); });
+  }
+}
+
+function locateReviewQuestion(q) {
+  if (mainView !== "doc") switchView("doc");
+  toolbar.hidden = true;
+  const r = q.quote ? rangeOf({ quote: q.quote, start: undefined }) : null;
+  if (r && window.CSS && CSS.highlights && window.Highlight) CSS.highlights.set("ask-target", new Highlight(r));
+  else if (window.CSS && CSS.highlights) CSS.highlights.delete("ask-target");
+  activeId = null; paintHighlights();
+  const target = r || (q.section ? [...content.querySelectorAll("h1,h2,h3,h4")].find((h) => {
+    const short = q.section.replace(/^\d+(\.\d+)*\s*/, "").trim();
+    return h.textContent.includes(short) || h.textContent.trim() === q.section.trim();
+  }) : null);
+  if (!target) { toast("未能在当前文档中定位这段原文（文档可能已修改）", true); return; }
+  const rect = (target.getClientRects ? target.getClientRects()[0] : null) || target.getBoundingClientRect();
+  const view = $("doc-scroll"), vr = view.getBoundingClientRect();
+  const top = view.scrollTop + rect.top - vr.top - view.clientHeight * 0.2;
+  view.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  if (!r) toast("原文已调整，已跳转到对应章节");
+}
+
+const overlay = $("ann-overlay");
+const docMarkers = $("doc-markers");
+let overlayRaf = 0;
+function scheduleOverlay() {
+  if (overlayRaf) return;
+  overlayRaf = requestAnimationFrame(() => { overlayRaf = 0; drawOverlay(); });
+}
+function drawOverlay() {
+  updateTocActive();
+  if (mainView !== "doc") { docMarkers.replaceChildren(); return; }
+  if (window.matchMedia("(max-width: 980px)").matches) { docMarkers.replaceChildren(); return; }
+  const view = $("doc-scroll").getBoundingClientRect();
+  const frag = document.createDocumentFragment();
+  const placed = [];
+  anns.forEach((a, i) => {
+    const range = rangeOf(a);
+    if (!range) return;
+    const rects = [...range.getClientRects()];
+    const visible = rects.find((r) => r.bottom > view.top + 2 && r.top < view.bottom - 2);
+    if (!visible) return;
+    const x = Math.min(visible.right + 9, view.right - 10);
+    let y = visible.top + Math.min(visible.height / 2, 9);
+    while (placed.some((p) => Math.abs(p.x - x) < 15 && Math.abs(p.y - y) < 15)) y += 18;
+    placed.push({ x, y });
+    const badge = document.createElement("span");
+    badge.className = "doc-ann-num";
+    badge.dataset.id = a.id;
+    badge.textContent = String(i + 1);
+    badge.style.left = x + "px";
+    badge.style.top = y + "px";
+    frag.appendChild(badge);
+  });
+  docMarkers.replaceChildren(frag);
+}
+function scrollToAnnotation(a) {
+  const range = rangeOf(a);
+  if (!range) { toast("这段文字在当前文档中找不到（文档可能已更新），可删除后重新批注。", true); return false; }
+  const rect = range.getClientRects()[0] || range.getBoundingClientRect();
+  const view = $("doc-scroll");
+  const vr = view.getBoundingClientRect();
+  const top = view.scrollTop + rect.top - vr.top - view.clientHeight * 0.2;
+  view.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  return true;
+}
+function locate(a) {
+  if (mainView !== "doc") switchView("doc");
+  const r = rangeOf(a);
+  if (!r) { toast("这段文字在当前文档中找不到（文档可能已更新），可重新划词批注。", true); return; }
+  activeId = a.id;
+  paintHighlights();
+  scrollToAnnotation(a);
+  toolbar.hidden = true;
+  if (window.CSS && CSS.highlights) CSS.highlights.delete("ask-target");
+  scheduleOverlay();
+}
+function hideToolbar() { toolbar.hidden = true; }
+function showToolbar(rect) {
+  const width = 108;
+  const left = Math.min(window.innerWidth - width - 8, Math.max(8, rect.left + rect.width / 2 - width / 2));
+  const above = rect.bottom + 42 > window.innerHeight;
+  toolbar.hidden = false;
+  toolbar.style.left = left + "px";
+  toolbar.style.top = (above ? Math.max(8, rect.top - 38) : rect.bottom + 6) + "px";
+}
+function openComposer(range) {
+  if (isApproved()) { toast("文档已确认执行，不能再添加批注。", true); return; }
+  const anchor = anchorFor(range);
+  if (!anchor) { toast("请先选中一段文字", true); return; }
+  pendingRange = range.cloneRange();
+  $("composer-quote").textContent = anchor.quote.length > 200 ? anchor.quote.slice(0, 200) + "…" : anchor.quote;
+  $("composer-meta").textContent = anchor.section ? "章节：" + anchor.section : "";
+  annText.value = "";
+  composer.hidden = false;
+  hideToolbar();
+  annText.focus();
+  composer.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  scheduleOverlay();
+}
+let selTimer = 0;
+function updateSelectionToolbar(e) {
+  if (mainView !== "doc") return hideToolbar();
+  if (e && e.target && typeof e.target.closest === "function" && e.target.closest("aside, #sel-toolbar, header, footer, nav")) {
+    if (!e.target.closest("#sel-toolbar")) hideToolbar();
+    return;
+  }
+  clearTimeout(selTimer);
+  selTimer = setTimeout(() => {
+    if (mainView !== "doc" || isApproved() || !composer.hidden) return hideToolbar();
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return hideToolbar();
+    const range = sel.getRangeAt(0);
+    if (!content.contains(range.commonAncestorContainer)) return hideToolbar();
+    if (!range.toString().trim()) return hideToolbar();
+    const rect = range.getBoundingClientRect();
+    if (!rect.width && !rect.height) return hideToolbar();
+    pendingRange = range.cloneRange();
+    showToolbar(rect);
+  }, 0);
+}
+function closeComposer() { composer.hidden = true; pendingRange = null; scheduleOverlay(); }
+
+function saveAnnotation() {
+  if (isApproved()) { toast("文档已确认执行，不能再添加批注。", true); return; }
+  if (!pendingRange) return;
+  const text = annText.value.trim();
+  if (!text) { toast("先写下批注内容", true); annText.focus(); return; }
+  const anchor = anchorFor(pendingRange);
+  if (!anchor) { toast("选区已失效，请重新选中文字", true); composer.hidden = true; return; }
+  anns.push({ id: uid(), ...anchor, comment: text, status: "draft", createdAt: new Date().toISOString() });
+  saveAnns();
+  pendingRange = null;
+  composer.hidden = true;
+  window.getSelection().removeAllRanges();
+  renderReview();
+  toast("批注已添加，提交后会发送给 AI");
+}
+const uid = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+async function submitAnnotations() {
+  if (submittingAnns || isApproved()) return;
+  const drafts = anns.filter((a) => a.status === "draft");
+  if (!drafts.length) return;
+  submittingAnns = true;
+  submitBtn.disabled = true;
+  submitBtn.textContent = "提交中…";
+  const comments = drafts.map((a) => ({
+    id: a.id, section: a.section, quote: a.quote, prefix: a.prefix, suffix: a.suffix,
+    start: a.start, end: a.end, comment: a.comment, createdAt: a.createdAt,
+  }));
+  try {
+    const r = await fetch(withToken("/send"), {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ actions: [{ type: "doc-comments", doc: reviewDocPath(), comments }] }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+    const seq = data.seq;
+    const ids = new Set(drafts.map((a) => a.id));
+    anns = anns.map((a) => ids.has(a.id) ? { ...a, status: "submitted", seq, submittedAt: new Date().toISOString() } : a);
+    saveAnns();
+    review.awaitingMtime = loadedMtime;
+    saveReview();
+    renderReview(); renderFooter();
+    toast(isDemoMode() ? `已提交 ${drafts.length} 条批注（#${seq}），模拟 AI 正在修改文档…` : `已提交 ${drafts.length} 条批注（#${seq}）。文档更新后将自动加载新版本。`);
+  } catch (err) {
+    toast("提交失败：" + err.message, true);
+    renderReview();
+  } finally {
+    submittingAnns = false;
+    renderReview();
+  }
+}
+function openApproveModal() {
+  if (approvingDoc || isApproved()) return;
+  if (anns.some((a) => a.status === "draft")) { toast("还有未提交的批注，请先提交或删除。", true); return; }
+  if (isAwaitingAnswer()) { toast("请先回答 AI 的追问。", true); return; }
+  if (isAwaitingReview()) { toast("请先加载并复查 AI 修改后的文档。", true); return; }
+  if (qs().some((q) => q.status === "reopened")) { toast("还有重新打开的问题未回答。", true); return; }
+  $("approve-modal-desc").textContent = isDemoMode()
+    ? `演示模式：确认后模拟器会把执行指令记为已处理，不会启动真实开发或关闭本页服务。`
+    : `确认后 AI 将按文档（${reviewDocPath()}）开始实现，并结束本页的评审监听。请确认已经复查最新修改。`;
+  $("approve-demo-note").hidden = !isDemoMode();
+  $("approve-modal").hidden = false;
+  $("approve-confirm").focus();
+}
+function closeApproveModal() { $("approve-modal").hidden = true; }
+async function submitApproval() {
+  if (approvingDoc || isApproved()) return;
+  closeApproveModal();
+  approvingDoc = true;
+  syncActionBar();
+  try {
+    const r = await fetch(withToken("/send"), {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ actions: [{ type: "start-development", doc: reviewDocPath() }] }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+    review.approved = true;
+    review.approveSeq = data.seq;
+    saveReview();
+    renderReview(); renderFooter();
+    toast(isDemoMode() ? `已确认执行（#${data.seq}，演示模式不会关闭服务）。` : `已提交执行指令（#${data.seq}）。AI 将按文档开始开发。`);
+  } catch (err) {
+    toast("提交执行指令失败：" + err.message, true);
+  } finally {
+    approvingDoc = false;
+    renderReview(); syncActionBar();
+  }
+}
+
+async function reloadDocInPlace(manual = false) {
+  if (reloadingDoc) return;
+  reloadingDoc = true;
+  try {
+    const r = await fetch(withToken("/doc/fragment"), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const frag = await r.json();
+    if (!frag || !frag.exists) {
+      $("doc-updated-text").textContent = "文档文件不存在或已被移动。";
+      $("doc-updated").classList.add("show");
+      return;
+    }
+    const scroller = $("doc-scroll");
+    const oldTop = scroller.scrollTop;
+    const composerOpen = !composer.hidden, composerValue = annText.value;
+    const savedAnchor = pendingRange ? anchorFor(pendingRange) : null;
+    const editEl = annListEl.querySelector("textarea[data-edit]");
+    const editIdBefore = editingId, editValue = editEl ? editEl.value : null;
+
+    content.innerHTML = frag.html || "";
+    content.dataset.loaded = "1";
+    $("doc-view").classList.remove("doc-empty");
+    reviewDocPathStr = frag.path || reviewDocPathStr;
+    loadedMtime = Number(frag.mtimeMs) || loadedMtime || Date.now();
+    if (review.awaitingMtime && loadedMtime > review.awaitingMtime) { delete review.awaitingMtime; saveReview(); }
+
+    composer.hidden = !composerOpen;
+    pendingRange = savedAnchor ? rangeForAnchor(savedAnchor) : null;
+    if (composerOpen) { annText.value = composerValue; $("composer-quote").textContent = savedAnchor ? savedAnchor.quote : $("composer-quote").textContent; }
+    if (!anns.some((a) => a.id === editingId && a.status !== "submitted")) editingId = null;
+    else editingId = editIdBefore;
+
+    renderReview();
+    buildToc();
+    if (editValue !== null && editingId) {
+      const t = annListEl.querySelector('textarea[data-edit="' + CSS.escape(editingId) + '"]');
+      if (t) t.value = editValue;
+    }
+    scroller.scrollTop = Math.min(oldTop, Math.max(0, scroller.scrollHeight - scroller.clientHeight));
+    $("doc-updated").classList.remove("show");
+    docMtime = loadedMtime;
+    docExists = true;
+    updateDocTab();
+    if (manual) toast("已加载最新文档内容");
+  } catch (err) {
+    if (manual) toast("加载失败：" + err.message, true);
+  } finally {
+    reloadingDoc = false;
+    scheduleOverlay();
+  }
+}
+function rangeForAnchor(anchor) {
+  if (!anchor || !anchor.quote) return null;
+  const text = content.textContent;
+  const hit = text.indexOf(anchor.quote, Math.max(0, (anchor.start || 0) - 200));
+  const idx = hit >= 0 ? hit : text.indexOf(anchor.quote);
+  return idx >= 0 ? rangeAt(content, idx, idx + anchor.quote.length) : null;
+}
+async function onDocMeta(m) {
+  const wasExists = docExists;
+  docExists = !!m.exists;
+  if (wasExists !== docExists && S && mainView !== "doc") renderMain();
+  if (!m.exists) {
+    if (loadedMtime) { $("doc-updated-text").textContent = "文档文件不存在或已被移动。"; $("doc-updated").classList.add("show"); }
+    updateDocTab();
+    return;
+  }
+  if ((!loadedMtime && !content.dataset.loaded) || !content.dataset.loaded && (BOOT && BOOT.exists)) {
+    // BOOT HTML is server-rendered at page load; mark it as loaded with BOOT mtime.
+    if (BOOT && BOOT.html && !content.dataset.loaded) content.dataset.loaded = "1";
+  }
+  if (!loadedMtime || (!content.dataset.loaded && BOOT && !BOOT.exists)) {
+    await reloadDocInPlace(false);
+    return;
+  }
+  if (m.mtimeMs && m.mtimeMs > loadedMtime + 1) {
+    const askDrafting = [...document.querySelectorAll("textarea[data-ask-input]")].some((t) => t.value.trim());
+    const busyEditing = !composer.hidden || editingId !== null || isApproved() || askDrafting;
+    if (!busyEditing && !reloadingDoc) {
+      await reloadDocInPlace(false);
+      if (m.mtimeMs !== lastAutoToastMtime) { lastAutoToastMtime = m.mtimeMs; toast("已自动加载最新修改的文档，可继续评审"); }
+    } else {
+      $("doc-updated-text").textContent = "文档有新版本（当前输入框内容会在原位加载后保留）。";
+      $("doc-updated").classList.add("show");
+    }
+    scheduleOverlay();
+  }
+}
+async function syncDocButton() {
+  try {
+    const m = await (await fetch(withToken("/doc/meta"), { cache: "no-store" })).json();
+    docMtime = m.mtimeMs || 0;
+    await onDocMeta(m);
+    updateDocTab();
+  } catch { /* server down */ }
+}
+
+// ---- Table of contents ----
+function buildToc() {
+  const heads = [...content.querySelectorAll("h1,h2,h3,h4")];
+  heads.forEach((h, i) => { if (!h.id) h.id = "sec-" + (i + 1); });
+  const min = heads.length ? Math.min(...heads.map((h) => Number(h.tagName[1]))) : 1;
+  $("toc-list").innerHTML = heads.map((h) => {
+    const depth = Math.min(4, Math.max(1, Number(h.tagName[1]) - min + 1));
+    const label = h.textContent.trim();
+    return `<button type="button" class="toc-link toc-l${depth}" data-heading="${esc(h.id)}" title="${esc(label)}">${esc(label)}</button>`;
+  }).join("") || '<div class="toc-empty">文档暂无标题</div>';
+  updateTocActive();
+}
+function updateTocActive() {
+  if (mainView !== "doc") return;
+  const scroller = $("doc-scroll");
+  const top = scroller.getBoundingClientRect().top + 40;
+  const heads = [...content.querySelectorAll("h1,h2,h3,h4")];
+  let activeId = "";
+  for (const h of heads) if (h.getBoundingClientRect().top <= top) activeId = h.id;
+  if (!activeId && heads.length) activeId = heads[0].id;
+  for (const link of $("toc-list").querySelectorAll(".toc-link")) {
+    link.classList.toggle("active", link.dataset.heading === activeId);
+  }
+}
+function closeToc() { document.body.classList.remove("toc-open"); }
+
+// ---- Static event wiring (attached once; DOM nodes are never replaced) ----
+$("tab-questions").addEventListener("click", () => switchView("questions"));
+$("doc-open").addEventListener("click", (e) => { e.preventDefault(); switchView("doc"); });
+$("pending-more-link").addEventListener("click", (e) => { e.preventDefault(); switchView("doc"); });
+$("pending-back-doc").addEventListener("click", (e) => { e.preventDefault(); backToDocAnchor(); });
+$("send").onclick = send;
+$("intent").onclick = () => { if ($("intent").classList.contains("show")) { intentOpen = !intentOpen; render(); } };
+$("use-subagent").onchange = (e) => { local.subagent = e.target.checked; save(); };
+$("staged-list").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.showAnns) { $("ann-panel").scrollIntoView({ block: "nearest", behavior: "smooth" }); return; }
+  if (b.dataset.rmStaged) { clearStaged(b.dataset.rmStaged); return; }
+  if (b.dataset.rmVfb) { local.vfeedback = []; commit(); return; }
+  if (b.dataset.rmDraft) {
+    const sep = b.dataset.rmDraft.indexOf(":"), kind = b.dataset.rmDraft.slice(0, sep), id = b.dataset.rmDraft.slice(sep + 1);
+    if (local.drafts[id]) { delete local.drafts[id][kind]; if (!local.drafts[id].free && !local.drafts[id].thread) delete local.drafts[id]; }
+    save(); render();
+  }
+});
+$("visualize").onclick = () => {
+  if (hasVisual()) {
+    const next = activeView() === "visualize" ? "questions" : "visual";
+    applyMainView(next, { push: false });
+    const u = viewUrl(next);
+    if (location.pathname + location.search + location.hash !== u) history.replaceState({ askView: next }, "", u);
+  } else visualize();
+};
+$("terms-toggle").onclick = () => { $("levels").classList.remove("show"); $("terms").classList.toggle("show"); };
+$("levels-toggle").onclick = () => { $("terms").classList.remove("show"); $("levels").classList.toggle("show"); };
 $("theme-toggle").onclick = () => {
   theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
   applyTheme();
   fetch(withToken("/theme"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ theme }) }).catch(() => {});
 };
-applyTheme();
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#terms") && !e.target.closest("#terms-toggle")) $("terms").classList.remove("show");
   if (!e.target.closest("#levels") && !e.target.closest("#levels-toggle")) $("levels").classList.remove("show");
+  const vm = $("vis-menu"); if (vm && vm.open && !vm.contains(e.target)) vm.open = false;
+  const mm = $("more-menu"); if (mm && mm.open && !mm.contains(e.target)) mm.open = false;
 });
-document.addEventListener("keydown", (e) => {
-  if (!((e.metaKey || e.ctrlKey) && e.key === "Enter")) return;
-  // First press in a compose box stages the draft so a second press can send it.
-  if (!locked()) {
-    const act = document.activeElement;
-    const t = act && typeof act.value === "string" ? act.value.trim() : "";
-    if (t) {
-      if (act.id === "thread-in") { const q = byId(selected); if (q) { e.preventDefault(); stageThread(q.id, t); return; } }
-      if (act.id === "free") { const q = byId(selected); if (q) { e.preventDefault(); (local.drafts[q.id] = local.drafts[q.id] || {}).free = ""; stageAnswer(q.id, { kind: "text", text: t }); return; } }
-      if (act.id === "feedback-in") { e.preventDefault(); stageFeedback(t); return; }
-    }
+
+// Review module static bindings.
+$("ask-list").addEventListener("click", handleAskContainerClick);
+$("ask-list").addEventListener("keydown", handleAskContainerKeydown);
+$("pending-ask-list").addEventListener("click", handleAskContainerClick);
+$("pending-ask-list").addEventListener("keydown", handleAskContainerKeydown);
+$("doc-scroll").addEventListener("scroll", scheduleOverlay, { passive: true });
+$("ann-scroll").addEventListener("scroll", scheduleOverlay, { passive: true });
+window.addEventListener("resize", scheduleOverlay);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleOverlay);
+
+document.addEventListener("mouseup", updateSelectionToolbar);
+document.addEventListener("keyup", (e) => {
+  if (e.key === "Shift" || e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End" || e.key === "PageUp" || e.key === "PageDown") updateSelectionToolbar();
+});
+document.addEventListener("selectionchange", updateSelectionToolbar);
+$("sel-btn").addEventListener("mousedown", (e) => e.preventDefault());
+$("sel-btn").addEventListener("click", () => { if (pendingRange) openComposer(pendingRange); });
+$("ann-save").addEventListener("click", saveAnnotation);
+$("ann-cancel").addEventListener("click", closeComposer);
+annListEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const act = btn.dataset.act;
+  const ann = anns.find((a) => a.id === id);
+  if ((act === "locate" || act === "scroll") && ann) locate(ann);
+  else if (act === "edit" && ann && ann.status !== "submitted") { editingId = id; renderReview(); const t = annListEl.querySelector('textarea[data-edit="' + CSS.escape(id) + '"]'); if (t) t.focus(); }
+  else if (act === "cancel-edit") { editingId = null; renderReview(); }
+  else if (act === "save-edit") {
+    const t = annListEl.querySelector('textarea[data-edit="' + CSS.escape(id) + '"]');
+    const text = t ? t.value.trim() : "";
+    if (!text) { toast("批注内容不能为空", true); return; }
+    if (ann && ann.status !== "submitted") ann.comment = text;
+    editingId = null; saveAnns(); renderReview();
+  } else if (act === "del" && ann && ann.status !== "submitted") {
+    anns = anns.filter((a) => a.id !== id);
+    saveAnns(); renderReview();
   }
-  send();
 });
+submitBtn.addEventListener("click", submitAnnotations);
+$("approve-doc").addEventListener("click", openApproveModal);
+$("approve-cancel").addEventListener("click", closeApproveModal);
+$("approve-modal").addEventListener("click", (e) => { if (e.target === $("approve-modal")) closeApproveModal(); });
+$("approve-confirm").addEventListener("click", submitApproval);
+$("refresh-doc").addEventListener("click", () => { $("more-menu").open = false; reloadDocInPlace(true); });
+$("reload-doc").addEventListener("click", () => reloadDocInPlace(true));
+$("toc-list").addEventListener("click", (e) => {
+  const btn = e.target.closest(".toc-link");
+  if (!btn) return;
+  const h = document.getElementById(btn.dataset.heading);
+  if (!h) return;
+  const scroller = $("doc-scroll");
+  const top = h.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 16;
+  scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  closeToc();
+  for (const link of $("toc-list").querySelectorAll(".toc-link")) link.classList.toggle("active", link === btn);
+});
+$("toc-toggle").addEventListener("click", () => document.body.classList.toggle("toc-open"));
+$("toc-close").addEventListener("click", closeToc);
+$("toc-backdrop").addEventListener("click", closeToc);
+
+// ---- Boot ----
+if (BOOT) {
+  docExists = !!BOOT.exists;
+  if (BOOT.html) { content.innerHTML = BOOT.html; content.dataset.loaded = "1"; }
+  else if (!BOOT.exists) { /* placeholder rendered in renderDocEmpty */ }
+}
+buildToc();
+renderReview();
+applyTheme();
 poll();
 
-// The design doc is a post-finish review surface: show its button only once the
-// interview is finished and the file is on disk.
-async function syncDocButton() {
-  const a = $("doc-open");
-  if (!a) return;
-  if (!S || !S.finished) { a.hidden = true; return; }
-  try {
-    const m = await (await fetch(withToken("/doc/meta"), { cache: "no-store" })).json();
-    a.hidden = !m.exists;
-    a.href = withToken("/doc");
-    a.title = m.exists ? "打开设计文档，添加批注" : "还没有找到设计文档文件";
-  } catch { a.hidden = true; }
-}
-syncDocButton();
-setInterval(syncDocButton, 4000);
 </script>
 </body>
 </html>

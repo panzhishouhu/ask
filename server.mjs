@@ -2,7 +2,7 @@
 // ask server. Plain Node, no dependencies, no build step.
 //
 //   new      --topic T [--intent I] [--doc P]         create a session folder under ASK_HOME, print {session,key,project,id,doc,intent}
-//   serve    --session DIR [--port N] [--host ADDR | --lan] [--open | --open-command P] [--detach]
+//   serve    --session DIR [--port N] [--host ADDR | --lan] [--open | --open-command P] [--detach] [--demo-ai]
 //                                                   serve the page; append each Send to events.jsonl AND print the same
 //                                                   line to stdout (this process is the agent's Monitor command).
 //                                                   Without --port it retries the port it used last time, then falls
@@ -19,6 +19,8 @@
 //                                                   (exit 3 on timeout) — for agents without a Monitor tool
 //   url      --session DIR [--timeout S] [--all]    print the running server's url (from server.json);
 //                                                   --all also prints the LAN URL when the server exposes one
+//   stop     --session DIR                          stop the running server for this session (verifies pid and
+//                                                   session identity before terminating), clear listener.json; idempotent
 //   patch    --session DIR [--file P]               apply a JSON patch (stdin, or the file P) to state.json: merge,
 //                                                   validate, write atomically, print one short summary line
 //
@@ -44,22 +46,6 @@ const readTheme = () => {
 };
 
 const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-// /doc answers 404 with this page when Finish has not written the document yet.
-function missingDocPage(docPath) {
-  return `<!doctype html><html lang="zh-CN" data-theme="${escHtml(readTheme())}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>设计文档尚未生成</title>
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#f7f4ee,#16130f);--panel:light-dark(#fff,#1e1a15);--ink:light-dark(#1f1c18,#ece7dd);--ink2:light-dark(#625b51,#b3aa9c);--rule:light-dark(#e6e0d4,#322c24);--accent:light-dark(#9a3a26,#d9d1c3);--on-fill:light-dark(#fff,#16130f)}
-:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
-main{max-width:620px;margin:24px;padding:36px 40px;background:var(--panel);border:1px solid var(--rule);border-radius:10px}
-h1{font-size:20px;margin:0 0 14px}p{line-height:1.75;color:var(--ink2);margin:.6em 0}code{font-family:"Cascadia Code",Consolas,monospace;font-size:13px;background:var(--bg);border:1px solid var(--rule);border-radius:4px;padding:1px 5px}
-a{display:inline-block;margin-top:18px;background:var(--accent);color:var(--on-fill);text-decoration:none;padding:8px 15px;border-radius:6px;font-size:14px;font-weight:600}
-</style></head><body><main><h1>设计文档尚未生成</h1>
-${docPath ? `<p>计划写入的文档：<code>${escHtml(docPath)}</code></p>` : "<p>本次会话尚未设置文档路径。</p>"}
-<p>完成访谈并点击 <b>Finish</b> 后，AI 会把详尽的开发设计文档写入磁盘；之后这个页面可以查阅文档并添加批注。</p>
-<a href="/">← 返回访谈</a></main></body></html>`;
-}
 
 function parseArgs(argv) {
   const o = { _: [] };
@@ -296,8 +282,8 @@ function cmdServe(o) {
   const stateFile = path.join(session, "state.json");
   const serverFile = path.join(session, "server.json");
   const selfListening = stdoutIsRead();
+  const demoAi = o["demo-ai"] === true || o["demo-ai"] === "true";
   const page = path.join(HERE, "page.html");
-  const docPage = path.join(HERE, "doc.html");
   let seq = lastSeq(events);
   let lastGoodState = null;
   let selfHosts = [];
@@ -363,7 +349,24 @@ function cmdServe(o) {
     if (!rel || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) return null;
     return { st, abs };
   };
+  // The design doc is rendered into the unified page (and into the fragment endpoint used
+  // for in-place refreshes). `session` identifies localStorage keys so existing annotation
+  // drafts survive across reloads.
+  const docPayload = () => {
+    const d = docTarget();
+    let raw = null, stat = null;
+    try { if (d) { raw = fs.readFileSync(d.abs, "utf8"); stat = fs.statSync(d.abs); } } catch { /* no doc yet */ }
+    if (raw === null) return { session, exists: false, path: d ? d.st.doc : "", title: "", mtimeMs: 0, html: "" };
+    return { session, exists: true, path: d.st.doc, title: docTitle(raw, d.st.topic || "Design document"), mtimeMs: stat.mtimeMs, html: renderDoc(raw) };
+  };
+  const pageHtml = () => {
+    const bootJson = JSON.stringify(docPayload()).replace(/</g, "\\u003c");
+    return fs.readFileSync(page, "utf8")
+      .replace("__GRILL_THEME__", readTheme())
+      .replace("__APP_BOOT_JSON__", () => bootJson);
+  };
 
+  const demoSim = demoAi ? createDemoSimulator(session, docTarget) : null;
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, "http://x");
     const { pathname } = u;
@@ -375,8 +378,7 @@ function cmdServe(o) {
       if (!tokenOk(u.searchParams.get("t"))) return json(res, 403, { error: "missing or invalid LAN token" });
     }
     if (req.method === "GET" && pathname === "/") {
-      const html = fs.readFileSync(page, "utf8").replace("__GRILL_THEME__", readTheme());
-      return send(res, 200, html, "text/html; charset=utf-8");
+      return send(res, 200, pageHtml(), "text/html; charset=utf-8");
     }
     if (req.method === "GET" && pathname === "/state") {
       // `patch` swaps state.json in atomically, but a hand-written file can be caught mid-write:
@@ -385,7 +387,10 @@ function cmdServe(o) {
       if (lastGoodState === null) return json(res, 404, { error: "no state" });
       return send(res, 200, lastGoodState, "application/json");
     }
-    if (req.method === "GET" && pathname === "/listener") return json(res, 200, listenerOf(session, selfListening));
+    if (req.method === "GET" && pathname === "/listener") {
+      if (demoAi) return json(res, 200, { listening: true, via: "demo-ai", demo: true, at: new Date().toISOString(), session });
+      return json(res, 200, listenerOf(session, selfListening));
+    }
     if (req.method === "GET" && pathname === "/events") return send(res, 200, fs.existsSync(events) ? fs.readFileSync(events) : "", "application/x-ndjson");
     // Post-finish document review: the design doc, its freshness, and its source.
     if (req.method === "GET" && pathname === "/doc/meta") {
@@ -403,21 +408,15 @@ function cmdServe(o) {
         return send(res, 404, "no design document yet\n", "text/plain; charset=utf-8");
       }
     }
+    if (req.method === "GET" && pathname === "/doc/fragment") {
+      return json(res, 200, docPayload());
+    }
+    // /doc is a bookmarkable link into the document tab of the unified page.
     if (req.method === "GET" && pathname === "/doc") {
-      const d = docTarget();
-      let raw = null, stat = null;
-      try { if (d) { raw = fs.readFileSync(d.abs, "utf8"); stat = fs.statSync(d.abs); } } catch { /* no doc yet */ }
-      if (raw === null) return send(res, 404, missingDocPage(d && d.st.doc), "text/html; charset=utf-8");
-      const title = docTitle(raw, (d.st.topic || "Design document"));
-      const html = fs.readFileSync(docPage, "utf8")
-        .replace(/__DOC_THEME__/g, () => readTheme())
-        .replace(/__DOC_TITLE__/g, () => escHtml(title))
-        .replace(/__DOC_PATH__/g, () => escHtml(d.st.doc))
-        .replace(/__DOC_SESSION_JSON__/g, () => JSON.stringify(session))
-        .replace(/__DOC_PATH_JSON__/g, () => JSON.stringify(d.st.doc))
-        .replace(/__DOC_MTIME__/g, () => String(stat.mtimeMs))
-        .replace(/__DOC_HTML__/g, () => renderDoc(raw));
-      return send(res, 200, html, "text/html; charset=utf-8");
+      const t = u.searchParams.get("t");
+      res.writeHead(302, { location: "/?view=doc" + (t ? "&t=" + encodeURIComponent(t) : ""), "cache-control": "no-store" });
+      res.end();
+      return;
     }
     if (req.method === "GET" && pathname === "/visual") {
       const visual = path.join(session, "visual.html"); // written only by the agent; shown by the page in a sandboxed iframe
@@ -435,6 +434,7 @@ function cmdServe(o) {
       const line = JSON.stringify({ type: "send", seq: ++seq, at: new Date().toISOString(), session, actions: parsed.actions });
       fs.appendFileSync(events, line + "\n");
       process.stdout.write(line + "\n"); // this is what wakes the agent
+      if (demoSim) demoSim.enqueue(parsed.actions, seq);
       return json(res, 200, { ok: true, seq });
     }
     if (req.method === "POST" && pathname === "/theme") {
@@ -519,7 +519,7 @@ async function serveDetached(session) {
     try { return (fs.readFileSync(log, "utf8").trim().split("\n").pop() || "").replace(/^grill: /, ""); } catch { return ""; }
   };
   const fail = (why) => { const last = oneLine(lastLogLine()); die(`serve --detach: ${why}${last ? `: ${last}` : ""}; see ${log}`, 1); };
-  const deadline = Date.now() + 10_000;
+  const deadline = Date.now() + 30_000;
   for (;;) {
     let info = null;
     try { info = JSON.parse(fs.readFileSync(serverFile, "utf8")); } catch { /* not written yet */ }
@@ -528,7 +528,16 @@ async function serveDetached(session) {
       return print({ type: "ready", url: info.url, session, ...(info.lanUrl ? { lanUrl: info.lanUrl } : {}), pid: child.pid, log });
     }
     if (exited) return fail(`the server stopped before it was ready (${exited})`);
-    if (Date.now() > deadline) { try { process.kill(child.pid); } catch { /* already gone */ } return fail("the server did not start within 10s"); }
+    if (Date.now() > deadline) {
+      // Re-check once: on slow machines the child may have written server.json right at the deadline.
+      try { info = JSON.parse(fs.readFileSync(serverFile, "utf8")); } catch { /* not written yet */ }
+      if (info && info.pid === child.pid && info.url) {
+        child.unref();
+        return print({ type: "ready", url: info.url, session, ...(info.lanUrl ? { lanUrl: info.lanUrl } : {}), pid: child.pid, log });
+      }
+      try { process.kill(child.pid); } catch { /* already gone */ }
+      return fail("the server did not start within 30s");
+    }
     await sleep(50);
   }
 }
@@ -583,6 +592,23 @@ function cmdUrl(o) {
     setTimeout(tick, 100);
   };
   tick();
+}
+
+// ---- stop (shut down the ask background server once the review is done) ----
+async function cmdStop(o) {
+  const session = mustSession(o);
+  const running = await runningServer(session);
+  if (!running) {
+    try { fs.unlinkSync(path.join(session, "listener.json")); } catch { /* absent */ }
+    return print({ ok: true, stopped: false, session });
+  }
+  try { process.kill(running.pid); } catch (e) {
+    if (e.code !== "ESRCH") die(`could not stop server pid ${running.pid}: ${e.code || oneLine(e.message)}`, 1);
+  }
+  const deadline = Date.now() + 3000;
+  while (alive(running.pid) && Date.now() < deadline) await sleep(50);
+  try { fs.unlinkSync(path.join(session, "listener.json")); } catch { /* absent */ }
+  print({ ok: true, stopped: true, pid: running.pid, url: running.url, session });
 }
 
 // ---- patch (the agent's only way to write state.json) ----
@@ -692,6 +718,182 @@ function patchTerms(current, list) {
   }
   return ts;
 }
+// Internal state writer shared by `patch` and the opt-in `--demo-ai` simulator. It never
+// exits the process on a bad patch, so a background simulator cannot take down the server.
+function applyStatePatch(session, p) {
+  const file = path.join(session, "state.json");
+  const state = JSON.parse(fs.readFileSync(file, "utf8"));
+  const next = applyPatch(state, p, new Date().toISOString());
+  validateState(next);
+  validateAxesChange(state, next);
+  writeJson(file, next);
+  return next;
+}
+
+// Demo-only helpers (--demo-ai): apply a visible, non-destructive revision to the paragraph
+// around a quote while keeping the quoted text present so existing anchors still re-anchor.
+function writeTextAtomic(file, text) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text, "utf8");
+  fs.renameSync(tmp, file);
+}
+
+function appendNoteToQuoteBlock(raw, needle, note) {
+  const blockRe = /[^\r\n][\s\S]*?(?=\r?\n\s*\r?\n|$)/g;
+  let m;
+  while ((m = blockRe.exec(raw))) {
+    const block = m[0];
+    const idxInBlock = block.indexOf(needle);
+    if (idxInBlock < 0) continue;
+    const trimmed = block.trimEnd();
+    if (trimmed.includes(note)) return { text: raw, changed: false };
+    const end = m.index + trimmed.length;
+    const isPlainPara = !/^\s*(#|```|~~~|\|)/.test(block);
+    const addition = isPlainPara ? ` ${note}` : `\n\n> ${note}`;
+    const next = raw.slice(0, end) + addition + raw.slice(m.index + trimmed.length);
+    return { text: next, changed: true };
+  }
+  return { text: raw, changed: false };
+}
+
+function applyReviewNoteToMarkdown(raw, quote, section, note) {
+  const candidates = [quote, String(quote || "").slice(0, 14)].filter((s) => s && s.trim().length >= 4);
+  for (const c of candidates) {
+    const r = appendNoteToQuoteBlock(raw, c, note);
+    if (r.changed) return r.text;
+  }
+  // Fallback: insert right under the matching section heading.
+  if (section) {
+    const lines = raw.split("\n");
+    const hi = lines.findIndex((l) => /^#{1,6}\s/.test(l) && l.includes(section.replace(/^\d+(\.\d+)*\s*/, "").trim()));
+    if (hi >= 0) { lines.splice(hi + 1, 0, "", `> ${note}`); return lines.join("\n"); }
+  }
+  return `${raw.trimEnd()}\n\n> ${note}\n`;
+}
+
+function createDemoSimulator(session, docTarget) {
+  const eventsFile = path.join(session, "events.jsonl");
+  const queue = [];
+  let running = false;
+  // Existing events before the simulator started are treated as history, so pre-seeded demo
+  // questions stay clickable for visitors and no stale localStorage pending marker gets stuck.
+  try {
+    const st = readState(session);
+    const handled = Number(st && st.agent && st.agent.handled) || 0;
+    const last = lastSeq(eventsFile);
+    if (last > handled) applyStatePatch(session, { agent: { status: "waiting", handled: last } });
+  } catch (e) {
+    process.stderr.write(`demo-ai: could not align startup history: ${oneLine(e && e.message ? e.message : e)}\n`);
+  }
+
+  const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function handleOne(ev) {
+    const { seq, actions } = ev;
+    try {
+      applyStatePatch(session, { agent: { status: "working" } });
+      await delay(1100);
+      const st = readState(session);
+      const patch = { agent: { status: "waiting", handled: seq } };
+      const reviewQs = Array.isArray(st.review && st.review.questions) ? st.review.questions.slice() : [];
+      let reviewTouched = false;
+      let docChanged = false;
+      let raw = null;
+      const d = docTarget();
+      const writeDoc = (nextText) => {
+        if (d && d.abs && nextText !== raw) { writeTextAtomic(d.abs, nextText); raw = nextText; docChanged = true; }
+      };
+      if (d && d.abs && fs.existsSync(d.abs)) raw = fs.readFileSync(d.abs, "utf8");
+      const reopenedIds = new Set((Array.isArray(st.questions) ? st.questions : []).filter((q) => q && q.status === "reopened").map((q) => q.id));
+
+      for (const a of Array.isArray(actions) ? actions : []) {
+        if (!a || typeof a !== "object") continue;
+        if (a.type === "doc-answer" && a.id) {
+          const i = reviewQs.findIndex((q) => q && q.id === a.id);
+          if (i >= 0 && reviewQs[i].status === "open") {
+            reviewQs[i] = { ...reviewQs[i], status: "answered", answer: String(a.answer || ""), at: new Date().toISOString() };
+            reviewTouched = true;
+            if (raw !== null) {
+              writeDoc(applyReviewNoteToMarkdown(raw, reviewQs[i].quote, reviewQs[i].section,
+                `【已确认】${reviewQs[i].question} —— ${a.answer}（演示模拟处理）`));
+            }
+          }
+        } else if (a.type === "doc-comments" && Array.isArray(a.comments)) {
+          for (const c of a.comments.slice(0, 12)) {
+            if (!c || !c.comment) continue;
+            if (raw !== null) {
+              writeDoc(applyReviewNoteToMarkdown(raw, c.quote, c.section, `【按批注修订】${c.comment}（演示模拟已应用到该段）`));
+            }
+          }
+          // Keep ambiguous-comment follow-up demoable without piling up questions: at most one
+          // new question, and only when no other review question is still open.
+          const first = a.comments[0];
+          const text = first && String(first.comment || "").trim();
+          const vague = text && (text.length < 8 || /^(优化一下|再看看|改一下|确认一下|补充一下)/.test(text));
+          const hasOpen = reviewQs.some((q) => q && q.status === "open");
+          if (vague && !hasOpen) {
+            const linkedQ = Array.isArray(st.questions)
+              ? st.questions.find((x) => x && x.status === "answered" && (first.quote && x.title && String(first.quote).includes(String(x.title).slice(0, 4))))
+              : null;
+            reviewQs.push({
+              id: "rq-demo-" + seq,
+              commentId: String(first.id || ""),
+              section: String(first.section || ""),
+              quote: String(first.quote || ""),
+              comment: text,
+              rec: "先明确触发条件和预期结果，再补一句可验证的验收标准。",
+              question: "这条批注希望优先按哪种方式细化？",
+              options: ["补充触发条件与验收标准", "保持当前范围，只补一句边界说明"],
+              status: "open",
+              ...(linkedQ ? { q: linkedQ.id } : {}),
+            });
+            reviewTouched = true;
+          }
+        } else if (a.type === "start-development") {
+          patch.demo = { ...(isObj(st.demo) ? st.demo : {}), developmentConfirmedAt: new Date().toISOString(), note: "演示模式：已确认执行，未真实开发或停止服务" };
+        } else if (a.type === "reopen" && a.q && Array.isArray(st.questions)) {
+          const q = st.questions.find((x) => x.id === a.q);
+          if (q) patch.questions = (patch.questions || []).concat([{ id: q.id, status: "reopened", answer: null }]);
+        } else if (a.type === "answer" && a.q && Array.isArray(st.questions)) {
+          const q = st.questions.find((x) => x.id === a.q);
+          if (q) {
+            const ans = { kind: a.kind || (a.text ? "text" : "option") };
+            if (a.option) ans.option = a.option;
+            if (a.options) ans.options = a.options;
+            if (a.text) ans.text = a.text;
+            patch.questions = (patch.questions || []).concat([{ id: q.id, status: "answered", answer: ans }]);
+            // Keep finished and answer continuity: after a post-finish reopen, sync the new
+            // decision into the design doc so mtime advances and the review view reloads it.
+            if (raw !== null && (st.finished || reopenedIds.has(q.id))) {
+              const label = ans.option || (ans.options ? ans.options.join(" + ") : "") || ans.text || ans.kind;
+              writeDoc(applyReviewNoteToMarkdown(raw, "", "", `【访谈重开同步】${String(q.id).toUpperCase()}（${q.title || ""}）已更新回答：${label}（演示模拟同步至文档）`));
+            }
+          }
+        } else if ((a.type === "thread" || a.type === "visual-feedback") && a.q) {
+          const msgs = [{ who: "user", text: String(a.text || "") }, { who: "agent", text: "演示模拟回复：已收到你的补充说明。" }];
+          patch.questions = (patch.questions || []).concat([{ id: a.q, thread: msgs }]);
+        }
+      }
+      if (reviewTouched) patch.review = { ...(isObj(st.review) ? st.review : {}), questions: reviewQs };
+      applyStatePatch(session, patch);
+      print({ type: "demo-ai", handled: seq, docChanged });
+    } catch (e) {
+      try { applyStatePatch(session, { agent: { status: "waiting", handled: seq }, note: `演示模拟处理出错：${oneLine(e.message)}` }); } catch {}
+      process.stderr.write(`demo-ai error: ${oneLine(e && e.message ? e.message : e)}\n`);
+    }
+  }
+  async function drain() {
+    if (running) return;
+    running = true;
+    while (queue.length) {
+      queue.sort((a, b) => a.seq - b.seq);
+      const ev = queue.shift();
+      await handleOne(ev);
+    }
+    running = false;
+  }
+  return { enqueue(actions, seq) { queue.push({ actions, seq }); drain(); } };
+}
+
 function applyPatch(state, p, now) {
   if (!isObj(p)) bad("the patch must be a JSON object shaped like state.json");
   const out = { ...state };
@@ -740,6 +942,18 @@ function validateState(s) {
     check(s.agent, "status", (v) => v === "waiting" || v === "working", 'agent.status must be "waiting" or "working"');
     check(s.agent, "since", str, "agent.since must be an ISO time string");
     check(s.agent, "handled", count, "agent.handled must be a whole number (the seq of the last handled send)");
+  }
+  if ("review" in s) {
+    need(isObj(s.review), "review must be an object");
+    check(s.review, "questions", Array.isArray, "review.questions must be an array");
+    (s.review.questions || []).forEach((q, i) => {
+      const w = `review.questions[${i}]`;
+      need(isObj(q) && str(q.id) && q.id.trim() !== "", `${w} needs a non-empty string id`);
+      need(str(q.rec) && str(q.question), `${w} needs string rec and question`);
+      need(q.status === "open" || q.status === "answered", `${w}.status must be "open" or "answered"`);
+      texts(q, ["commentId", "section", "quote", "comment", "answer", "at", "q"], w);
+      check(q, "options", strs, `${w}.options must be an array of strings`);
+    });
   }
   if ("terms" in s) {
     need(Array.isArray(s.terms), "terms must be an array");
@@ -866,9 +1080,9 @@ function cmdPatch(o) {
 }
 
 const o = parseArgs(process.argv.slice(2));
-const cmds = { new: cmdNew, serve: cmdServe, sessions: cmdSessions, pending: cmdPending, wait: cmdWait, url: cmdUrl, patch: cmdPatch };
+const cmds = { new: cmdNew, serve: cmdServe, sessions: cmdSessions, pending: cmdPending, wait: cmdWait, url: cmdUrl, stop: cmdStop, patch: cmdPatch };
 // own keys only: `toString` and friends are inherited, not subcommands
-// serve --detach is async; an unexpected failure still owes the caller one line, not a stack trace.
+// serve --detach and stop are async; an unexpected failure still owes the caller one line, not a stack trace.
 Promise.resolve((Object.hasOwn(cmds, o._[0] ?? "") ? cmds[o._[0]]
-  : () => die("usage: server.mjs new|serve|sessions|pending|wait|url|patch [--session DIR] ..."))(o))
+  : () => die("usage: server.mjs new|serve|sessions|pending|wait|url|stop|patch [--session DIR] ..."))(o))
   .catch((e) => die(oneLine(e && e.message ? e.message : e), 1));

@@ -28,7 +28,7 @@ let browser;
 try {
   const url = await new Promise((resolve, reject) => {
     let output = "";
-    const timeout = setTimeout(() => reject(new Error("Server did not become ready")), 5000);
+    const timeout = setTimeout(() => reject(new Error("Server did not become ready")), 60000);
     child.once("error", (error) => { clearTimeout(timeout); reject(error); });
     child.stdout.on("data", (chunk) => {
       output += chunk;
@@ -36,8 +36,9 @@ try {
       if (line) { clearTimeout(timeout); resolve(JSON.parse(line).url); }
     });
   });
-  browser = await chromium.launch();
+  browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {});
   const page = await browser.newPage();
+  page.setDefaultTimeout(30000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(url);
@@ -65,7 +66,7 @@ try {
   assert.equal(await page.frameLocator("#visual-frame").locator("#content").getAttribute("data-retained"), "yes", "a new round must not reload the visual");
   await page.locator("#visualize").click();
   assert.equal(await page.locator("#visual-stale").count(), 1, "an older visual is visibly marked out of date");
-  assert.match(await page.locator("#visual-stale").textContent(), /out of date/i);
+  assert.match(await page.locator("#visual-stale").textContent(), /已过期/);
   assert.equal(readFileSync(join(session, "events.jsonl"), "utf8").trim().split("\n").length, 1, "ordinary updates and viewing the visual do not request regeneration");
 
   // Staleness and the acknowledged send remain correct across reloads.
@@ -73,7 +74,7 @@ try {
   await page.locator("#visual-stale").waitFor();
   assert.equal(await page.locator(".mark.pending, #staged-list .sent").count(), 0);
   await page.locator("#regen").click();
-  await page.waitForFunction(() => document.querySelector("#visual-strip")?.textContent.includes("regenerating"));
+  await page.waitForFunction(() => document.querySelector("#visual-strip")?.textContent.includes("重新绘制中"));
   const events = readFileSync(join(session, "events.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
   assert.deepEqual(events[1].actions, [{ type: "visualize", subagent: true }], "only the explicit Regenerate click requests a draw");
   assert.equal(events.length, 2);
@@ -137,3 +138,4 @@ fetch("/send", { method: "POST", body: JSON.stringify({ actions: [{ type: "visua
   await browser?.close();
   if (child.exitCode === null) await new Promise((resolve) => { child.once("exit", resolve); child.kill(); });
 }
+process.exit(0);

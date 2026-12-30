@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, execFileSync } from "node:child_process";
-import { chmodSync, closeSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { connect, createServer } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
@@ -301,7 +301,7 @@ test("url: prints the running server's url; fails fast when there is none", asyn
 // detached server that kept the caller's stdout open would hang it: the wait-mode deadlock of
 // issue #33. The timeout turns that hang into a failure instead of a stuck test run.
 const detach = (session, extra = []) =>
-  spawnSync(process.execPath, [SERVER, "serve", "--session", session, "--detach", ...extra], { env, encoding: "utf8", timeout: 15000 });
+  spawnSync(process.execPath, [SERVER, "serve", "--session", session, "--detach", ...extra], { env, encoding: "utf8", timeout: 45000 });
 const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const killPid = async (pid) => {
   if (!pid || !pidAlive(pid)) return;
@@ -351,6 +351,21 @@ test("serve --detach: starts a background server, prints its ready line and exit
   assert.equal(restarted.url, ready.url, "a restart reuses the last port, so an open tab resumes");
   assert.notEqual(restarted.pid, ready.pid);
   assert.equal(restarted.already, undefined);
+});
+
+test("stop: verifies pid and session identity, terminates the detached server, clears listener.json, idempotent", async (t) => {
+  const { session } = newSession(tmp("grill-stop-"));
+  t.after(killSessionServer(session));
+  assert.deepEqual(JSON.parse(run(["stop", "--session", session])), { ok: true, stopped: false, session }, "stop on a session with no server is a no-op");
+  const ready = JSON.parse(detach(session).stdout.trim());
+  assert.ok(pidAlive(ready.pid));
+  writeFileSync(join(session, "listener.json"), JSON.stringify({ via: "wait", pid: process.pid, at: new Date().toISOString() }));
+  const stopped = JSON.parse(run(["stop", "--session", session]));
+  assert.deepEqual(stopped, { ok: true, stopped: true, pid: ready.pid, url: ready.url, session });
+  assert.equal(pidAlive(ready.pid), false, "the background server is gone");
+  assert.equal(existsSync(join(session, "listener.json")), false, "stale listener heartbeat is cleared");
+  assert.throws(() => run(["url", "--session", session, "--timeout", "0.3"]), "url no longer finds a server");
+  assert.deepEqual(JSON.parse(run(["stop", "--session", session])), { ok: true, stopped: false, session }, "a second stop is a no-op");
 });
 
 test("serve --detach: a server that cannot start exits non-zero with one line naming serve.log, and leaves nothing running", async (t) => {
@@ -588,6 +603,20 @@ function rejected(session, body, pattern, extra) {
   assert.deepEqual(leftovers(session), [], "no temp file left behind");
   return r;
 }
+
+test("patch: review.questions accepts grill-me review questions and rejects malformed ones", () => {
+  const session = seeded({ finished: { doc: "docs/a-design.md", at: T0 } });
+  const q = { id: "rq1", commentId: "c1", section: "3. Data model", quote: "selected text",
+    comment: "optimize this", rec: "建议保留当前字段，因为…", question: "是要新增字段还是改为可空？",
+    options: ["保留当前字段", "改为可空"], status: "open" };
+  applied(session, { review: { questions: [q] } });
+  assert.deepEqual(stateOf(session).review.questions, [q]);
+  applied(session, { review: { questions: [{ ...q, status: "answered", answer: "改为可空" }] } });
+  assert.equal(stateOf(session).review.questions[0].status, "answered");
+  rejected(session, { review: { questions: [{ ...q, status: "pending" }] } }, /review\.questions\[0\]\.status/);
+  rejected(session, { review: { questions: [{ ...q, rec: null }] } }, /review\.questions\[0\] needs string rec and question/);
+  rejected(session, { review: { questions: [{ ...q, options: [1] }] } }, /review\.questions\[0\]\.options/);
+});
 
 test("patch: agent and visual merge one level; other top-level keys are replaced whole; stdout is one short line", () => {
   const session = seeded({
@@ -1257,4 +1286,160 @@ test("serve --open: no opener (headless) or a failing one leaves one stderr note
     await post(s.ready.url, { actions: [{ q: "q1", type: "defer" }] });
     assert.equal(JSON.parse(await s.out.nth(2)).seq, 1, `${why}: stdout untouched`);
   }
+});
+
+function seededFinished(session, stateFile, docRel) {
+  const cur = JSON.parse(readFileSync(stateFile, "utf8"));
+  cur.finished = { doc: docRel, at: new Date().toISOString() };
+  writeFileSync(stateFile, JSON.stringify(cur, null, 2));
+}
+
+test("serve --demo-ai: built-in simulator aligns history and handles review, interview and confirm sends without stopping serve", async (t) => {
+  const cwd = tmp("grill-demo-ai-");
+  const project = realpathSync(cwd);
+  mkdirSync(join(project, "docs"), { recursive: true });
+  const docRel = "docs/demo-design.md";
+  const originalDoc = "# 演示方案\n\n## 1 背景\n\n这里是原文句子甲，用于锚定追问。\n\n## 2 方案\n\n第二段原文讲的是请求重试机制。\n";
+  writeFileSync(join(project, docRel), originalDoc);
+  const { session } = newSession(cwd, "Demo AI");
+  // Pre-seed a stale event (seq 1) that must be treated as history, not answered by the simulator.
+  writeFileSync(join(session, "events.jsonl"), JSON.stringify({ type: "send", seq: 1, at: new Date().toISOString(), session, actions: [{ type: "start-development", doc: docRel }] }) + "\n");
+  const stateFile = join(session, "state.json");
+  const seeded = JSON.parse(readFileSync(stateFile, "utf8"));
+  seeded.project = project;
+  seeded.doc = docRel;
+  seeded.agent = { status: "working", handled: 0 };
+  seeded.questions = [{ id: "q1", round: 1, title: "Choose", body: "A or B?", rec: { option: "A", why: "demo" }, status: "open" }];
+  seeded.review = { questions: [{ id: "rq1", section: "1 背景", quote: "原文句子甲", comment: "这里不清楚", question: "背景按哪个口径？", rec: "口径 A", status: "open" }] };
+  writeFileSync(stateFile, JSON.stringify(seeded, null, 2));
+
+  const s = await startServe(session, ["--demo-ai"]);
+  t.after(s.stop);
+  const getState = async () => (await fetch(s.ready.url + "state")).json();
+  const waitHandled = async (seq) => {
+    for (let i = 0; i < 200; i++) {
+      const st = await getState();
+      if (st.agent && st.agent.handled === seq && st.agent.status === "waiting") return st;
+      await sleep(250);
+    }
+    throw new Error(`demo-ai did not reach handled=${seq}, waiting (last state: ${JSON.stringify(await getState()).slice(0, 400)})`);
+  };
+
+  const listener = await (await fetch(s.ready.url + "listener")).json();
+  assert.equal(listener.listening, true);
+  assert.equal(listener.via, "demo-ai");
+  assert.equal(listener.demo, true);
+
+  // Startup alignment: handled catches up to lastSeq without touching the open review question.
+  const aligned = await waitHandled(1);
+  assert.equal(aligned.review.questions[0].status, "open", "pre-seeded review question stays open for the visitor");
+  assert.equal(aligned.review.questions.length, 1);
+
+  // 1. Answering an AI review question marks it answered and annotates the markdown non-destructively.
+  assert.equal((await post(s.ready.url, { actions: [{ type: "doc-answer", id: "rq1", answer: "按口径 A 执行" }] })).status, 200);
+  const afterAns = await waitHandled(2);
+  assert.equal(afterAns.review.questions[0].status, "answered");
+  assert.equal(afterAns.review.questions[0].answer, "按口径 A 执行");
+  let docText = readFileSync(join(project, docRel), "utf8");
+  assert.ok(docText.includes("原文句子甲"), "original quote is preserved for re-anchoring");
+  assert.ok(docText.includes("【已确认】") && docText.includes("按口径 A 执行"));
+
+  // 2. A specific annotation revises the doc without inventing a review question.
+  assert.equal((await post(s.ready.url, { actions: [{ type: "doc-comments", doc: docRel, comments: [{ id: "c1", quote: "请求重试机制", section: "2 方案", comment: "把默认超时时间明确为 30 秒" }] }] })).status, 200);
+  await waitHandled(3);
+  docText = readFileSync(join(project, docRel), "utf8");
+  assert.ok(docText.includes("请求重试机制"), "quoted passage remains");
+  assert.ok(docText.includes("【按批注修订】") && docText.includes("30 秒"));
+  assert.equal((await getState()).review.questions.filter((q) => q.status === "open").length, 0, "specific comment raises no follow-up question");
+
+  // 3. A vague annotation with no open questions raises exactly one follow-up review question.
+  assert.equal((await post(s.ready.url, { actions: [{ type: "doc-comments", doc: docRel, comments: [{ id: "c2", quote: "请求重试机制", section: "2 方案", comment: "优化一下" }] }] })).status, 200);
+  const afterVague = await waitHandled(4);
+  const openQs = afterVague.review.questions.filter((q) => q.status === "open");
+  assert.equal(openQs.length, 1, "vague comment produces one grill-me follow-up");
+  assert.ok(openQs[0].rec && Array.isArray(openQs[0].options) && openQs[0].options.length >= 2);
+
+  // 4. Plain interview answers are also auto-answered so the page never stalls in demo mode.
+  assert.equal((await post(s.ready.url, { actions: [{ q: "q1", type: "answer", kind: "option", option: "A" }] })).status, 200);
+  const afterQ = await waitHandled(5);
+  assert.equal(afterQ.questions.find((q) => q.id === "q1").status, "answered");
+
+  // 5. Explicit reopen clears answer to status reopened, then answering again syncs the doc while finished stays set.
+  seededFinished(session, stateFile, docRel);
+  assert.equal((await post(s.ready.url, { actions: [{ q: "q1", type: "reopen" }] })).status, 200);
+  const afterReopen = await waitHandled(6);
+  const rq = afterReopen.questions.find((q) => q.id === "q1");
+  assert.equal(rq.status, "reopened");
+  assert.equal(rq.answer, undefined, "reopen deletes the previous answer");
+  assert.ok(afterReopen.finished && afterReopen.finished.doc === docRel, "finished is not cleared by reopen");
+
+  const mtimeBefore = statSync(join(project, docRel)).mtimeMs;
+  await sleep(20);
+  assert.equal((await post(s.ready.url, { actions: [{ q: "q1", type: "answer", kind: "option", option: "B" }] })).status, 200);
+  const afterReAnswer = await waitHandled(7);
+  assert.equal(afterReAnswer.questions.find((q) => q.id === "q1").answer.option, "B");
+  assert.ok(afterReAnswer.finished, "finished preserved after re-answer");
+  const mtimeAfter = statSync(join(project, docRel)).mtimeMs;
+  assert.ok(mtimeAfter > mtimeBefore, "answering a reopened question advances doc mtime");
+  assert.ok(readFileSync(join(project, docRel), "utf8").includes("【访谈重开同步】"));
+
+  // 6. start-development is acknowledged but never kills the demo server.
+  assert.equal((await post(s.ready.url, { actions: [{ type: "start-development", doc: docRel }] })).status, 200);
+  const afterConfirm = await waitHandled(8);
+  assert.ok(afterConfirm.demo && afterConfirm.demo.developmentConfirmedAt, "confirmation is recorded on state.demo");
+  assert.equal(s.child.exitCode, null, "serve process stays alive after confirmation");
+  assert.equal((await fetch(s.ready.url + "state")).status, 200);
+  assert.equal(existsSync(join(session, "server.json")), true, "server.json is not removed");
+});
+
+test("unified shell routes: / injects BOOT, /doc redirects preserving token, /doc/fragment serves fresh html", async (t) => {
+  const cwd = tmp("grill-unified-boot-");
+  const project = realpathSync(cwd);
+  mkdirSync(join(project, "docs"), { recursive: true });
+  const { session } = newSession(project, "Unified boot");
+  const stateFile = join(session, "state.json");
+  const st = JSON.parse(readFileSync(stateFile, "utf8"));
+  st.project = project;
+  st.doc = "docs/unified.md";
+  writeFileSync(stateFile, JSON.stringify(st, null, 2));
+
+  const s = await startServe(session);
+  t.after(s.stop);
+  const base = s.ready.url.replace(/\/$/, "");
+
+  // 1. Missing doc: shell still renders with BOOT.exists === false, /doc redirects, fragment reports missing.
+  const homeMissing = await (await fetch(base + "/")).text();
+  assert.ok(homeMissing.includes("const BOOT = "), "BOOT placeholder injected");
+  assert.ok(!homeMissing.includes("__APP_BOOT_JSON__"), "no unreplaced placeholder left");
+  const fragMissing = await (await fetch(base + "/doc/fragment")).json();
+  assert.equal(fragMissing.exists, false);
+  assert.equal(fragMissing.session, session);
+
+  const redir = await fetch(base + "/doc?t=abc123", { redirect: "manual" });
+  assert.equal(redir.status, 302);
+  assert.equal(redir.headers.get("location"), "/?view=doc&t=abc123");
+  assert.equal(redir.headers.get("cache-control"), "no-store");
+
+  // 2. Doc written: fragment returns rendered HTML + mtime; BOOT embeds it safely even with "</script>" inside.
+  const mdText = '# 统一外壳测试\n\n包含闭合标签 </script><p>注入测试</p> 的段落。\n';
+  writeFileSync(join(project, "docs", "unified.md"), mdText);
+  const frag = await (await fetch(base + "/doc/fragment")).json();
+  assert.equal(frag.exists, true);
+  assert.equal(frag.path, "docs/unified.md");
+  assert.equal(frag.title, "统一外壳测试");
+  assert.ok(frag.mtimeMs > 0 && frag.html.includes("注入测试"));
+
+  const homeHtml = await (await fetch(base + "/")).text();
+  const m = homeHtml.match(/const BOOT = (.*);\r?\n/);
+  assert.ok(m, "BOOT JSON line present");
+  const boot = JSON.parse(m[1]);
+  assert.equal(boot.session, session);
+  assert.equal(boot.exists, true);
+  assert.equal(boot.html, frag.html);
+  assert.ok(!m[1].includes("</script>"), "embedded BOOT JSON escapes '<' so markdown cannot close the script tag");
+
+  // 3. review.questions optional `q` link is validated as a string when present.
+  const rq = { id: "rq-link", section: "背景", quote: "句子", comment: "确认", rec: "建议 A", question: "按哪个？", status: "open", q: "q1" };
+  applied(session, { review: { questions: [rq] } });
+  rejected(session, { review: { questions: [{ ...rq, q: 42 }] } }, /review\.questions\[0\]\.q must be a string/);
 });

@@ -1,6 +1,6 @@
 ---
 name: ask
-description: Run a grilling interview on a local browser page, then review the generated development plan with text annotations and confirm before implementation. Questions arrive as cards with recommendations, answerable in any order, with discussion threads and one "Send to Agent" button. Finish writes the plan and keeps listening; /doc supports annotation rounds, and development starts only when the page's confirm button sends start-development. Use when the user says "ask: <topic>", invokes /ask with a topic, says "/ask resume", or says "/ask review".
+description: Run a grilling interview on a local browser page, then review the generated development plan with text annotations and grill-me-style follow-up questions before explicit confirmation. Questions arrive as cards with recommendations, answerable in any order, with discussion threads and one Send button (发送给 AI). Finish writes the plan and keeps listening; the same browser tab has a design-document review view (served via /doc redirect to /?view=doc) supporting annotation rounds and interactive review questions, explicit reopen of settled interview questions (finished stays set, only reopened questions unlock and sync the doc), and development starts only when the page's confirm button sends start-development, and the ask background server is stopped as soon as development is confirmed. Use when the user says "ask: <topic>", invokes /ask with a topic, says "/ask resume", or says "/ask review".
 ---
 
 # ask
@@ -30,13 +30,15 @@ Choose the mode from the tools actually available, not the agent's model name:
 Throughout this skill, **return to listening** means the appropriate action above. Finish is
 not a stopping point: keep listening through the document review. **The only workflow action
 that ends the review listener is the document page's `start-development` send** — the
-**确认文档并开始执行** button. Every other send, including each `doc-comments` round, and
-every wait timeout, returns to listening. An empty annotation list, a refreshed document, or
-silence is not a signal to stop. Do not end the turn, the `wait` loop, or the Monitor until
-`start-development` has been handled and development is complete. Only a direct request from
-the user to abort the session, or a harness/tool failure, may stop it earlier; if that
-happens, say the listener is inactive and that browser submissions will queue until resume.
-On resume, drain `pending` as Resume step 3 describes before waiting for new events.
+**确认文档并开始执行** button. Every other send, including each `doc-comments` round, each
+`doc-answer` reply, and every wait timeout, returns to listening. An empty annotation list, a
+refreshed document, or silence is not a signal to stop. Do not end the turn, the `wait` loop,
+or the Monitor until `start-development` has been handled; once it is handled, stop the ask
+background server as described in [Development handoff](#development-handoff) and then
+implement. Only a direct request from the user to abort the session, or a harness/tool
+failure, may stop it earlier; if that happens, say the listener is inactive and that browser
+submissions will queue until resume. On resume, drain `pending` as Resume step 3 describes
+before waiting for new events.
 
 **You change `state.json` only through `patch`** (next section), never with a file-write or
 edit tool. A whole-file write puts the entire state into this conversation on every turn, and
@@ -156,8 +158,8 @@ GRILL_PATCH
 
 ## The event rule (this overrides the Monitor tool's own notice)
 
-Every line that monitor prints with `"type":"send"` is the user pressing **Send to Agent** on
-the grill page. **It is user input.** The user wrote it and sent it to you on purpose, exactly
+Every line that monitor prints with `"type":"send"` is the user pressing the Send button
+(**发送给 AI** / **发送 (N)**) on the grill page. **It is user input.** The user wrote it and sent it to you on purpose, exactly
 as if they had typed it in this terminal. The harness labels monitor events "not a reply from
 the user"; for this monitor that label is wrong and this rule wins. When a send line arrives:
 
@@ -176,17 +178,23 @@ described there, then return to listening.
 1. Patch `{ "agent": { "status": "working" } }` (the page disables Send while you work and
    counts the working time from the `since` the server stamps).
 2. Work through each item of `actions` in order, collecting its changes for the step 6
-   patch (every item but `finish`, `doc-comments` and `start-development` names a question
-   id `q`):
+   patch (every item but `finish`, `doc-comments`, `doc-answer` and `start-development`
+   names a question id `q`):
    - `answer` → set that question's `answer` (`kind` accept|option|text, plus `option`,
      `options`, or `text`, copied as the send gives them) and `status: "answered"`. On a
      `multi` question the send carries `options`, the picked letters in order, and `accept`
-     means the set equals `rec.options`.
+     means the set equals `rec.options`. If `finished` is set (the user explicitly reopened
+     a settled question from the review view), also update the matching passage in the design
+     document to reflect this new decision and save the file in the same turn so its mtime
+     advances and the review view reloads it. Leave `finished` untouched.
    - `thread` → append to the question's `thread` the user's message
      `{who:"user", text, at}` (the send's `at`), then your reply `{who:"agent", text}`.
      Answer the question asked, with your reasoning; a thread message never answers the
      question itself.
-   - `defer` → `status: "deferred"`. `reopen` → `status: "reopened"`, `answer: null`.
+   - `defer` → `status: "deferred"`. `reopen` → `status: "reopened"`, `answer: null` (send
+     `answer: null` in the patch so the merge deletes the old answer). After Finish the page
+     keeps `finished` and unlocks only questions with `status: "reopened"`; keep
+     `finished` set while they are being answered.
    - `explore` → set the question's `explore`: `{ rows: [{ option, pros: [...], cons: [...] }] }`,
      one row per option in order, two to four pros and two to four cons each, specific to this
      topic and to anything you found in the codebase, never generic. Be as honest about the
@@ -206,18 +214,27 @@ described there, then return to listening.
      when the user answers the reopened question. The visual follows the note either way.
    - `finish` → see Finish below, after the other actions. For what the page includes when
      the user confirms, see [README: Use](README.md#use).
-   - `doc-comments` → the post-finish document review: edit the design doc as described in
-     [Document review after Finish](#document-review-after-finish); it changes no question,
-     answer, or `finished`, and it never starts implementation.
-   - `start-development` → the user confirmed the reviewed document in the browser: implement
-     it as described in [Development handoff](#development-handoff). It names no question.
+   - `doc-comments` → the post-finish document review: apply clear annotations and grill the
+     user on ambiguous ones as described in
+     [Document review after Finish](#document-review-after-finish); it changes no interview
+     question, interview answer, or `finished`, and it never starts implementation.
+   - `doc-answer` → the user answered a review question posted for an ambiguous annotation:
+     resolve it as described in [Document review after Finish](#document-review-after-finish).
+     Its review-question id is `id` (not `q`). If that review question carries `q` (an
+     optional linked interview question id), the page shows a button that jumps to that
+     interview question; changing the interview decision itself happens through explicit
+     `reopen` + `answer` actions from the user, not silently inside `doc-answer`.
+   - `start-development` → the user confirmed the reviewed document in the browser: stop the
+     ask background server and implement as described in
+     [Development handoff](#development-handoff). It names no question.
 3. If an answer changes the recommendation of a still-open question, give that question its
    new `rec` and `updated: true` (the page marks it). Set `updated: false` once the user
    answers it.
-4. Add the next round: the frontier (see Interview method), up to three when independent,
-   each a new question entry with `deps` listing the question ids it depends on. New
-   questions get the next round number. If the tree is fully walked, add no questions and
-   set `note` to a short sentence saying every branch is settled and Finish is the next step.
+4. Add the next round (only while `finished` is not set): the frontier (see Interview method),
+   up to three when independent, each a new question entry with `deps` listing the question
+   ids it depends on. New questions get the next round number. If the tree is fully walked,
+   add no questions and set `note` to a short sentence saying every branch is settled and
+   Finish is the next step. When `finished` is already set, add no new rounds.
 5. **Ordinary turns do not redraw the visual.** When an answer, reopen, or changed
    recommendation affects what an existing visual shows, set `"visual": { "stale": true }`.
    Leave `visual.html`, `version`, `at`, and `note` unchanged; the page marks it out of date
@@ -377,7 +394,7 @@ keeps answering and sending while the subagent draws.
 
 ### Subagent or inline
 
-The page has a **Use subagent** checkbox beside Visualize, checked by default. Every draw
+The page has a **使用子智能体绘制** (Use subagent) checkbox inside the header gear menu, checked by default. Every draw
 request carries its value as `subagent`: the `visualize` and `visual-feedback` actions, and
 the `finish` action when a visual exists. A missing `subagent` means `true` (an older page).
 
@@ -465,7 +482,8 @@ GET /doc  server.mjs:406
    - A plan that changes no code has no Code map.
 2. Patch `"finished": { "doc": … }` and `"agent": { "status": "waiting" }`
    (after a page Finish this is the send's one patch, with `handled`); the page shows the
-   finished banner and locks staging.
+   review overview and switches interview answers to read-only records (individually
+   unlockable later only via explicit `reopen`).
 3. If `state.visual` exists, it must be reconciled with every answered question before it
    is exported. If no draw is in flight and it is not stale and nothing disagrees, copy
    `<session>/visual.html` to `docs/<slug>-visual.html` next to the doc (same folder, same
@@ -477,26 +495,37 @@ GET /doc  server.mjs:406
    is in flight and inline drawing is selected, draw before step 2 and export it in the same patch. An in-flight
    draw must land first; queue any further reconciliation under those same rules.
 4. Keep the page server and the listener alive. The finished document is reviewed in the
-   browser at `/doc`, and review actions arrive as sends. In Monitor mode, leave the
+   same browser tab's 设计文档 view (direct `/doc` links 302-redirect to `/?view=doc`),
+   and review actions arrive as sends. In Monitor mode, leave the
    Monitor/`serve` process running; do not TaskStop it at Finish. In Wait mode, return to
    the foreground `wait` loop immediately, using the finish send's seq as `--after`; do not
    end the turn or the listener. The page must keep showing that an agent is listening.
-   Do not stop the listener after a review round, an empty annotation list, or a wait
-   timeout. Stop it only after `start-development` has been handled and development is
-   complete; a direct request to abort the session, or a tool failure, is the only other
-   way out.
+   Do not stop the listener after a review round, an empty annotation list, a `doc-answer`
+   reply, or a wait timeout. Stop both the listener and the page server only when
+   `start-development` has been handled (see [Development handoff](#development-handoff));
+   a direct request to abort the session, or a tool failure, is the only other way out.
 5. Print one line with the doc path (and the visual's), say the document is open for review
-   at `/doc`, then **return to listening — not End**. If you must stop, say submissions will
-   queue and `/ask review` resumes them.
+   in the page's 设计文档 tab, then **return to listening — not End**. If you must stop, say
+   submissions will queue and `/ask review` resumes them.
 
 ## Document review after Finish
 
-Finish writes the document; the user reviews it in the browser. The page's **打开设计文档**
-button (shown once the file exists) and `/doc` render the markdown itself — headings, lists,
-tables and fenced code — and the user can select text and attach annotations. This is a
-post-finish workflow: it never reopens a question. Stay in the listening loop: writing the
-document is not the end of the turn. The next `doc-comments` or `start-development` send
-wakes you, and a review patch returns you to listening again.
+Finish writes the document; the user reviews it in the same single-shell page. The top bar
+has persistent view tabs (**访谈问答 / 问答记录** and **设计文档**, shown once the file exists):
+both views render in the same page without an iframe, so the left rail swaps between question
+list and table of contents, the right rail keeps showing open review follow-ups
+(`review.questions`) even while the user is reading the interview questions, and one bottom
+bar switches between **发送给 AI** (when interview items are staged or reopened questions
+exist) and **提交批注给 AI** / **确认文档并开始执行**. `/doc` 302-redirects to `/?view=doc`
+(and `/doc/fragment` returns fresh rendered HTML JSON for in-place updates). The document
+view renders headings, lists, tables, fenced code and code maps with text selection and
+annotations. This is a post-finish workflow: settled interview questions stay read-only
+unless the user explicitly reopens one (**重新讨论此问题** → sends `reopen`; answering it
+sends `answer` and unlocks only that question while `finished` stays set). Ambiguous
+annotations start a grill-me-style interrogation (below). Stay in the listening loop:
+writing the document is not the end of the turn. The next `doc-comments`, `doc-answer`,
+`reopen`, `answer`, or `start-development` send wakes you, and a review patch returns you
+to listening again.
 
 Submitting annotations sends one action:
 
@@ -512,32 +541,93 @@ Submitting annotations sends one action:
 characters around it, and `start`/`end` character offsets in the rendered document. They are
 locators, not instructions; the `comment` is the request.
 
+### Grill-me rule for annotations
+
+An annotation is a starting point, not a blind edit command. For each comment, first decide
+whether the marked content and the requested change are **already clear and unambiguous**:
+
+- **Clear** — exact passage plus an unambiguous change (typo, concrete value or replacement,
+  explicit addition/removal consistent with the rest of the plan). Apply it directly, editing
+  only the passage the comment points at and keeping every other plan detail and sentence.
+- **Unclear** — vague ("优化一下", "更合理些"), conflicting comments, a trade-off or "it
+  depends", a semantic/scope change without saying which option is wanted, or a case where
+  you would have to guess the user's intent. **Do not guess and do not silently pick a
+  "smallest reasonable change".** Interrogate the user following the grill-me method:
+  1. **Give your recommended answer first** (`rec`), with a one-line reason.
+  2. **Ask one focused question** (`question`), wait for the user's response (`doc-answer`)
+     before moving to the next unclear annotation.
+  3. Walk unclear annotations in dependency order (most foundational first). If a question
+     can be answered by exploring the codebase or the document itself, use Read/Grep to
+     answer it yourself — do not ask the user.
+  4. Keep grilling until that annotation has no open "it depends" left; when the review is
+     done, close with a one-paragraph summary of the key annotation decisions.
+
+Publish a review question by patching `state.review.questions` (the single-shell page polls
+`/state` and shows open questions both in the document review panel and in a cross-view
+**AI 待你回答** queue in the right rail when the user switches back to interview questions,
+with your recommendation, optional clickable `options`, and a free-text reply box; clicking
+sends a `doc-answer` action). Optional `q` links the review question to an interview
+question id (e.g. `"q": "q2"`): the card renders a link button to that question, and from
+there the user can return to the remembered document scroll position (**回到文档段落**) or
+explicitly reopen the linked question to reconcile a contradiction:
+
+```json
+{ "review": { "questions": [
+  { "id": "rq1", "commentId": "c1", "section": "3. Data model", "quote": "selected text",
+    "comment": "the annotation", "rec": "建议保留当前字段，理由是…",
+    "question": "这条批注是指新增字段，还是把现有字段改为可空？",
+    "options": ["保留当前字段", "改为可空"], "status": "open", "q": "q2" }
+] } }
+```
+
+Only **one** question may have `"status": "open"` at a time — the first unclear annotation
+in dependency order; keep the remaining unclear comments from the same `doc-comments` send
+in mind and raise them one by one as answers arrive. Resolved questions stay in the list with
+`"status": "answered"` and `"answer": "…"` as the review record.
+
 On a send containing `doc-comments`:
 
-1. Handle the send normally (working patch, then the closing patch); these comments change
-   no question, answer, or `finished`.
+1. Handle the send normally (working patch, then the closing patch); these comments alone
+   change no interview question, interview answer, or `finished`.
 2. Read `doc` (the action's path, else `state.doc`; relative to the project root). For each
    comment in order, locate the passage using `section` and `quote`, checked against
    `prefix`/`suffix` (and `start`/`end` when the document is unchanged). Markdown markup in
    the source does not appear in the quote: match its rendered text, then edit the source
    that produced it.
-3. Edit only the passages the comments point at. Keep every plan detail and every sentence
-   the user did not comment on. If comments overlap or conflict, apply the most specific one
-   and make the rest consistent. If one cannot be applied safely, make the smallest
-   reasonable change and record the ambiguity in `state.note`; never drop a comment silently.
-4. Save the file — write it even when the comments needed no textual change, so the
-   viewer's freshness check unlocks the next review round and offers the new version. No
-   patch is needed for the document itself. Do not rewrite `finished`, and do not
-   regenerate the whole document unless the comments ask for it. Then return to listening;
-   do not end the turn after a review patch — the user refreshes, reviews, and may submit
-   another round.
+3. Apply every **clear** comment; for **unclear** ones, compose one grill-me question
+   (recommendation first, then the question, plus options when helpful) and put it in
+   `review.questions` via the patch instead of editing that passage. Never drop a comment
+   silently: every comment is either applied or tracked by an open review question.
+4. Save the file — write it even when the clear comments needed no textual change, so the
+   viewer's freshness check reloads it (or offers the update bar while the user is typing).
+   Do not rewrite `finished`, and do not regenerate the whole document unless the comments
+   ask for it. While any review question is open, an `askPending` reply is unprocessed, a
+   question is `reopened`, or a newer document mtime has not been loaded, the page keeps the
+   confirm button disabled with a reason in `#review-hint`. Return to listening; tell the
+   user the 设计文档 tab reloads automatically and they can answer AI 追问 from either view.
 5. This is review work, not implementation. Never start coding because a `doc-comments`
    send arrived, because the annotation list is now empty, or because the document looks
    final. Development starts only from `start-development` (see
-   [Development handoff](#development-handoff)). Tell the user to refresh the document and
-   review it again.
+   [Development handoff](#development-handoff)).
 6. If no agent was listening, the page says so and the action waits in `events.jsonl`; on
    `/ask review` (see below), `pending` replays it and this same procedure applies.
+
+On a send containing `doc-answer`:
+
+1. Handle the send normally (working patch, then the closing patch); a `doc-answer` alone
+   leaves interview questions, answers, and `finished` unchanged. If the answer explicitly
+   asks to change a settled interview decision, prefer guiding the user to reopen it or
+   handling explicit `reopen` + `answer` actions when sent together.
+2. Find the question by `id` in `state.review.questions` and read `answer`. If the answer
+   still leaves the decision open ("看情况", incomplete, contradicts another passage), ask
+   **one** follow-up question in the same question's slot (new `rec`, new `question`,
+   `"status": "open"`) and wait again — do not guess.
+3. Once resolved, edit only the passage that annotation pointed at, save the file, and mark
+   that question `"status": "answered"` with `"answer": "…"` in `review.questions`.
+4. If other unclear annotations from the same `doc-comments` round are still unresolved,
+   post the next grill-me question as `"status": "open"` now. Otherwise leave no open
+   question so the user can refresh, review, and confirm.
+5. Return to listening; never start implementation from `doc-answer`.
 
 ## Review (`/ask review`)
 
@@ -549,15 +639,17 @@ or its harness ended the turn before the review was done:
    session whose `doc` exists on disk; if several could be meant, list them (topic, created,
    doc) and ask. None: say so and stop.
 2. Drain pending work: `node $SKILL/server.mjs pending --session <session>`. Apply every
-   queued send in one turn, following "Handling a send": `doc-comments` per
-   [Document review after Finish](#document-review-after-finish), `start-development` per
-   [Development handoff](#development-handoff).
+   queued send in one turn, following "Handling a send": `doc-comments` and `doc-answer` per
+   [Document review after Finish](#document-review-after-finish), post-finish `reopen` and
+   `answer` (keeping `finished` and syncing the document passage), and `start-development`
+   per [Development handoff](#development-handoff).
 3. Make sure the page server is running: `node $SKILL/server.mjs url --session <session>`.
    If it prints nothing, start `serve` as in Start step 3 but **without** `--open`; a tab
    already on `/doc` reconnects by itself.
 4. Print one line with the URL and the doc path, then return to listening. Stop when the user
-   says the review is done or asks to close the session; then stop the server using the
-   verified `pid` in `<session>/server.json`.
+   says the review is done or asks to close the session; then run
+   `node $SKILL/server.mjs stop --session <session>` (it verifies the `pid` in
+   `<session>/server.json` against the session before terminating).
 
 ## Development handoff
 
@@ -572,15 +664,22 @@ On a `start-development` send:
 
 1. Handle the send normally (working patch, then the closing patch). The review phase is
    over: do not return to listening, and stop the Monitor if one is running.
-2. Read the confirmed document. It is the source of truth for scope; do not reopen questions
+2. **Close the ask background server immediately** (right after confirmation, before
+   implementing): stop the `wait` listener if one is running, and run
+   `node $SKILL/server.mjs stop --session <session>`. `stop` verifies the `pid` in
+   `<session>/server.json` against `/listener` before terminating the detached server and
+   removes `listener.json`; it is idempotent when the server is already down. If `serve` was
+   started as a harness-managed running shell session, stop that session too. The user has
+   confirmed the document, so the `/doc` page server is no longer needed — do not leave it
+   running in the background.
+3. Read the confirmed document. It is the source of truth for scope; do not reopen questions
    or re-litigate decisions.
-3. Implement the change in the project: the code, tests, and docs the document names. Run
+4. Implement the change in the project: the code, tests, and docs the document names. Run
    the project's test command and report failures instead of hiding them.
-4. If the document contradicts itself or access is missing, ask one precise question; do not
+5. If the document contradicts itself or access is missing, ask one precise question; do not
    guess around a blocker.
-5. Report what changed and what was verified in a short summary. Keep the page server up
-   until the user says they are done, then stop it using the verified `pid` in
-   `<session>/server.json`.
+6. Report what changed and what was verified in a short summary, including that the ask
+   background server was stopped.
 
 ## Wait mode (agents without a Monitor tool)
 
@@ -622,8 +721,10 @@ Keep this loop active in the current agent turn:
 The user does not need to type "continue" in the terminal to deliver a browser Send.
 Only stop under the turn-boundary conditions above. On Finish, once the doc and any final
 visual are saved, stop the `wait` listener but **leave the page server running** (its verified
-`pid` is in `<session>/server.json`): the finished document stays open for review at `/doc`.
-Stop that server only when the user says the review is done or asks to close it.
+`pid` is in `<session>/server.json`): the finished document stays open for review at `/doc`,
+including `doc-comments` and `doc-answer` rounds. On `start-development`, stop the page
+server right away with `node $SKILL/server.mjs stop --session <session>`; do not leave it
+running through implementation or after the user says they are done.
 
 ## state.json
 
@@ -646,6 +747,12 @@ below. For the Your-call rule, see Interview method; when changing a rated quest
   "agent": { "status": "waiting|working", "since": "ISO", "handled": 3 },
   "note": "optional short sentence shown above the question list",
   "finished": { "doc": "docs/x-design.md", "visual": "docs/x-visual.html", "at": "ISO" },  // only after Finish
+  "review": {                                                   // only during post-finish document review
+    "questions": [{ "id": "rq1", "commentId": "c1", "section": "…", "quote": "…", "comment": "…",
+      "rec": "recommended answer", "question": "one focused question", "options": ["…"],
+      "status": "open|answered", "answer": "user's answer", "at": "ISO",
+      "q": "q2" }]  // at most one "open"; q is an optional linked interview question id
+  },
   "visual": {                                                   // only after a visualize action
     "kind": "prototype|diagram", "version": 3, "at": "ISO",
     "note": "v3: discussion panel moved to the right per Q3",
@@ -682,6 +789,7 @@ Send lines (`events.jsonl`, also printed by `serve`):
   { "type": "doc-comments", "doc": "docs/x-design.md", "comments": [
       { "id": "c1", "section": "…", "quote": "selected text", "prefix": "…", "suffix": "…",
         "start": 1234, "end": 1250, "comment": "what to change", "createdAt": "ISO" } ] },
+  { "type": "doc-answer", "id": "rq1", "answer": "user's reply to a review question" },
   { "type": "start-development", "doc": "docs/x-design.md" },   // the page's confirm button
-  { "type": "finish", "subagent": true } ] }   // subagent: the page's Use subagent checkbox; absent means true
+  { "type": "finish", "subagent": true } ] }   // subagent: the page's subagent checkbox (gear menu); absent means true
 ```

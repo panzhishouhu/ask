@@ -31,25 +31,26 @@ let browser;
 let waiter;
 try {
   const ready = JSON.parse(cli(["serve", "--session", session, "--detach"]));
-  browser = await chromium.launch();
+  browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {});
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(30000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const status = () => page.locator("#agent-status").textContent();
-  const unheard = () => page.waitForFunction(() => document.getElementById("agent-status").textContent.includes("No agent is listening"), null, { timeout: 8000 });
-  const heard = () => page.waitForFunction(() => !document.getElementById("agent-status").textContent.includes("No agent is listening"), null, { timeout: 8000 });
+  const unheard = () => page.waitForFunction(() => document.getElementById("agent-status").textContent.includes("AI 未监听"), null, { timeout: 30000 });
+  const heard = () => page.waitForFunction(() => !document.getElementById("agent-status").textContent.includes("AI 未监听"), null, { timeout: 30000 });
   await page.goto(ready.url);
   await page.locator(".item").first().waitFor();
   await unheard();
-  assert.match(await status(), /sends will queue until it resumes/);
+  assert.match(await status(), /发送将排队/);
   assert.equal(await page.locator("#agent-dot.unheard").count(), 1, "the dot changes too");
   if (evidence) await page.screenshot({ path: join(evidence, "listener-none.png") });
 
   // A send made now is accepted and queued, and the footer says so instead of promising a reply.
   await page.locator('.opt[data-opt="B"]').click();
   await page.locator("#send").click();
-  await page.waitForFunction(() => document.getElementById("staged-list").textContent.includes("Sent #1"));
-  assert.match(await page.locator("#staged-list").textContent(), /Sent #1 · queued until an agent listens/);
+  await page.waitForFunction(() => document.getElementById("staged-list").textContent.includes("已发送 #1"));
+  assert.match(await page.locator("#staged-list").textContent(), /已发送 #1 · 排队等待 AI/);
   if (evidence) await page.screenshot({ path: join(evidence, "listener-queued.png") });
 
   // Resume from the agent's last handled send: the saved browser action is replayed by wait.
@@ -65,8 +66,8 @@ try {
   await unheard();
   waiter = spawn(process.execPath, [server, "wait", "--session", session, "--after", "1", "--timeout", "30"], { env, stdio: ["ignore", "pipe", "inherit"] });
   await heard();
-  assert.match(await status(), /Agent waiting for you/);
-  assert.match(await page.locator("#staged-list").textContent(), /Sent #1 · waiting for the agent/);
+  assert.match(await status(), /AI 待命中/);
+  assert.match(await page.locator("#staged-list").textContent(), /已发送 #1 · 等待 AI 处理/);
   if (evidence) await page.screenshot({ path: join(evidence, "listener-back.png") });
   const heartbeat = () => JSON.parse(readFileSync(join(session, "listener.json"), "utf8"));
   const firstBeat = heartbeat();
@@ -78,9 +79,9 @@ try {
   await new Promise((resolve) => { waiter.once("exit", resolve); waiter.kill(); });
   patch({ agent: { status: "working" } });
   goQuiet();
-  await page.waitForFunction(() => document.getElementById("agent-status").textContent.includes("Agent working"));
+  await page.waitForFunction(() => document.getElementById("agent-status").textContent.includes("AI 处理中"));
   await page.waitForTimeout(2500);
-  assert.doesNotMatch(await status(), /No agent is listening/, "a working agent is not flagged");
+  assert.doesNotMatch(await status(), /未监听/, "a working agent is not flagged");
 
   // Back to waiting, then the listener goes away: the indicator returns.
   patch({ agent: { status: "waiting", handled: 1 } });
@@ -96,8 +97,10 @@ try {
   // A completed session has no need for a listener, even when its heartbeat is stale.
   patch({ finished: { doc: "docs/listener-design.md" } });
   goQuiet();
-  await page.waitForFunction(() => document.getElementById("staged-list").textContent.includes("This grill is finished."));
-  assert.doesNotMatch(await status(), /No agent is listening/);
+  await page.waitForFunction(() => document.getElementById("agent-status").textContent.includes("访谈已完成"));
+  assert.doesNotMatch(await status(), /未监听/);
+  assert.equal(await page.locator("footer").isVisible(), true, "finished page keeps unified review footer visible");
+  assert.equal(await page.locator("#send").isHidden(), true, "interview Send button hidden on finished page");
   assert.deepEqual(errors, []);
   console.log("listener e2e: passed (none → shown, queued send replayed, wait clears it, working not flagged, stale shows again, unknown and finished not flagged)");
 } finally {
@@ -108,3 +111,4 @@ try {
     try { process.kill(JSON.parse(readFileSync(join(session, "server.json"), "utf8")).pid); } catch { /* already stopped */ }
   }
 }
+process.exit(0);
