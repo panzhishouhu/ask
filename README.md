@@ -116,9 +116,11 @@ opened (a headless or remote machine).
 Click an option (the recommended one is outlined) or write free text. A card marked
 "Pick one or more" takes any number of options, and each click toggles one. Start a
 discussion in the right-hand panel; use **Defer** and **Reopen** on a card when you want to.
-Staged actions and typed drafts survive a reload.
+Staged actions and unsubmitted drafts in text boxes survive a reload.
 
-**发送 (N)** (the **Send** button; Ctrl/⌘ + Enter in a text box sends in one press) ships staged option/defer/reopen actions together with any typed text in free-answer boxes, discussion boxes, and the visual feedback box, including questions you navigated away from. Non-empty boxes count automatically toward the Send total — there is no separate "Stage text" step — and clear only after the server accepts the Send. If sending fails, text stays in its box.
+Text boxes **never join Send automatically**. After typing, click the box's explicit submit button — **提交回答** (Submit answer) under the free-answer box, **提交讨论** (Submit discussion) in the discussion composer, or **提交反馈** (Submit feedback) in the visual feedback box — or press **Ctrl/⌘ + Enter inside that box**. That moves the text into the pending-staged list and clears the textarea: staged answers appear as a **待发送文本：“…”** line on the card, and submitted discussion/feedback appears as a **待发送补充 / 待发送反馈** bubble in the right panel (removable with ×, or via the footer chips).
+
+**发送 (N)** (the **Send** button in the bottom-right corner) ships only items you explicitly staged — option/defer/reopen clicks and submitted text/notes across questions and visual feedback. Unsubmitted text left in a box is never sent by **发送 (N)** or **Finish**; it stays in its textarea until you submit it explicitly. Staged items clear only after the server accepts the Send; if sending fails, they stay staged for retry.
 
 The **深入分析** (Explore) button next to a question's title goes to the agent the moment you click it; the pros and cons table for that question's options appears in the discussion panel when the agent is done.
 
@@ -154,10 +156,22 @@ as Send. The agent writes the design doc to the path shown in the header (defaul
 loop running** so the document can be reviewed in the page.
 
 The document is a self-contained development plan — summary, terms, background,
-implementation plan, risks and open questions. When the plan changes code, the
-implementation plan opens with a **code map**: the affected call chains with signatures,
-locations and changed/new markers. Decisions shape the plan but are not restated in it:
-there is no decision log, no ratings table, and no rejected-options section.
+implementation plan (organized by **change unit**), risks and open questions. When the
+plan changes code, each change unit must carry three hard requirements:
+
+1. **Interface examples**: every changed/added interface shows concrete **request
+   (入参) and response (出参) examples** in fenced code blocks (success plus changed
+   error/boundary cases) alongside a field-diff table — never just DTO names or URLs.
+2. **Code call trees**: `callstack` trees (signatures, verified `file:line`, and
+   changed/new badges) sit **inside each change unit** — there is **no standalone
+   "代码地图 / Code map" chapter** or flat file+line-number inventory list, since the
+   detailed call trees already live in the design itself.
+3. **Sequence & state diagrams**: `mermaid` fences for logic `sequenceDiagram` flows
+   (including branch/error/timeout paths) and, whenever status lifecycles change, a
+   `stateDiagram-v2` diagram plus a state transition table.
+
+Decisions shape the plan but are not restated in it: there is no decision log, no
+ratings table, and no rejected-options section.
 
 ### Review the document
 
@@ -171,7 +185,7 @@ Everything lives in **one single-shell page** (`page.html`, no document iframe):
 - The right rail keeps **AI 待你回答** (open review questions from `review.questions`) visible **across views**: you can read or answer a review follow-up even while looking at interview questions, and its **关联 QN** button jumps straight to the linked interview question. Once you jumped from a review card, **回到文档段落 / 回到文档对应段落** brings you back to the remembered document scroll position.
 - The bottom bar shows **one primary interview/review action set at a time**: **发送 (N)** for interview items; **提交 N 条批注给 AI** when draft annotations exist; otherwise **确认文档并开始执行** (with a hint line explaining any lock reason).
 
-Markdown — headings, lists, tables, code fences and call-stack code maps — renders as a readable page with these behaviors:
+Markdown — headings, lists, tables, code fences, call-stack trees and Mermaid diagrams — renders as a readable page with these behaviors. `mermaid` fences (`sequenceDiagram`, `stateDiagram-v2`, etc.) are rendered as SVG in the browser using a **locally vendored, offline Mermaid bundle** (`vendor/mermaid.min.js`, MIT license in `vendor/LICENSE.mermaid`, served from `/vendor/mermaid.min.js` and lazy-loaded only when diagrams exist); the raw source stays in a collapsible **Mermaid 源码** block for text-selection annotations, syntax errors fall back cleanly to the source code, and **放大** opens a full-screen view (Esc restores). Switching light/dark theme re-renders the SVGs to match:
 
 - A left-hand **table of contents** lists h1–h4 headings with active-section highlighting; on desktop it is always visible (no dead toggle button). On narrow screens it opens from **☰ 目录**.
 - The top bar stays minimal: back, title/path, listener status pill, narrow-screen TOC button, and a **更多** menu holding raw-markdown and refresh actions.
@@ -312,10 +326,11 @@ every worktree of a repo sees the same sessions; outside git it is the working d
 
 In this repo: `server.mjs` (the server and CLI), `page.html` (the unified interview +
 document-review shell), `markdown.mjs` + `markdown-doc.mjs` (inline and block
-markdown, including the `callstack` code-map renderer), `SKILL.md` (the prompt the agent
+markdown, including the `callstack` call-tree and `mermaid` diagram blocks), `vendor/`
+(the offline Mermaid UMD bundle and its MIT license), `SKILL.md` (the prompt the agent
 follows), `test/`, and `design/` + `docs/design.md` (how it was designed). The document
 routes are `/` (single shell with server-injected `BOOT` document HTML/path/mtime/session),
-`/doc` (302 redirect to `/?view=doc`, preserving `t`), `/doc/fragment` (JSON `{ session,
+`/vendor/mermaid.min.js` (vendored offline Mermaid script), `/doc` (302 redirect to `/?view=doc`, preserving `t`), `/doc/fragment` (JSON `{ session,
 exists, path, title, mtimeMs, html }` for in-place reloads), `/doc/raw` (source markdown) and
 `/doc/meta` (existence and mtime). `doc.html` has been retired and removed. `design/record-demo.mjs` re-records the GIF above by driving the real
 page; it needs Playwright and `ffmpeg`.
@@ -392,7 +407,7 @@ The browser checks need Playwright with Chromium; point `PLAYWRIGHT_PKG` at an e
 install or run them with `@playwright/test` installed next to the repo. They start a real
 server on a throwaway session:
 
-- `page.e2e.mjs` — auto-included text drafts, reload, send, working state, server restart, finished overview.
+- `page.e2e.mjs` — explicit input-then-submit buttons, unsubmitted text never auto-shipped, reload, send retry, working state, server restart, finished overview.
 - `unified-review.e2e.mjs` — single-shell view tabs without a document iframe, cross-view review follow-up queue and linked-question jump, explicit reopen loop keeping `finished` and syncing the doc, anchor-preserving return, single Esc priority, and legacy localStorage draft compatibility.
 - `manual-visual.e2e.mjs` — explicit regeneration and sandbox isolation.
 - `subagent-toggle.e2e.mjs` — both drawing modes, the choice at Send time, persistence.

@@ -1,6 +1,7 @@
 // Block markdown renderer for the design-document review view in the unified shell (page.html).
 // Zero dependencies, no build step. Escapes first, then adds safe tags.
-// Only headings, lists, tables, blockquotes, fenced code, callstack code maps
+// Only headings, lists, tables, blockquotes, fenced code, callstack call trees,
+// mermaid diagrams (rendered to SVG client-side from the vendored offline bundle)
 // and rules are recognised; inline formatting is delegated to markdown.mjs.
 import { esc, md } from "./markdown.mjs";
 
@@ -105,9 +106,19 @@ function renderList(nodes) {
   return html;
 }
 
+// Diagram label shown above a ```mermaid block before its SVG is drawn.
+export function mermaidKind(src) {
+  const head = String(src ?? "").split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("%%")) || "";
+  if (/^sequenceDiagram\b/i.test(head)) return "时序图";
+  if (/^stateDiagram(-v2)?\b/i.test(head)) return "状态机图";
+  if (/^(flowchart|graph)\b/i.test(head)) return "流程图";
+  return "图";
+}
+
 export function renderDoc(source) {
   const lines = String(source ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
   let i = 0;
+  let mermaidIdx = 0;
   // YAML front matter is metadata, not part of the human-facing document.
   if (lines[0] === "---") {
     const close = lines.indexOf("---", 1);
@@ -134,6 +145,23 @@ export function renderDoc(source) {
         out.push(nodes
           ? `<div class="callstack">${renderCallstackNodes(nodes)}</div>`
           : `<pre><code class="language-callstack">${esc(code.join("\n"))}</code></pre>`);
+        continue;
+      }
+      if (lang.toLowerCase() === "mermaid") {
+        const src = code.join("\n");
+        const kind = mermaidKind(src);
+        const id = "mmd-" + (++mermaidIdx);
+        const codeHtml = `<pre><code class="language-mermaid">${esc(src)}</code></pre>`;
+        // The source stays in a collapsed <details> so text selection and annotation
+        // offsets stay stable before/after SVG rendering, and re-renders read from it.
+        // Until (or unless) Mermaid draws an SVG, the canvas itself shows a plain code block.
+        out.push(
+          `<figure class="mermaid-fig" data-mm-id="${id}" data-mm-kind="${esc(kind)}">` +
+          `<figcaption class="mermaid-cap"><span class="mermaid-kind">${esc(kind)}</span><span class="mermaid-tools"><button type="button" class="mermaid-src-toggle">源码</button><button type="button" class="mermaid-zoom">放大</button></span></figcaption>` +
+          `<div class="mermaid-canvas">${codeHtml.replace("<pre>", '<pre class="mermaid-fallback">')}</div>` +
+          `<details class="mermaid-src"><summary>Mermaid 源码</summary>${codeHtml}</details>` +
+          `</figure>`
+        );
         continue;
       }
       out.push(`<pre><code${lang ? ` class="language-${esc(lang)}"` : ""}>${esc(code.join("\n"))}</code></pre>`);

@@ -95,6 +95,7 @@ try {
     await setSubagent(!subagent);
     await page.locator("#feedback-in").fill("Use a narrower list and keep the title visible");
     await setSubagent(subagent);
+    await page.locator("#submit-feedback").click();
     await draw(await send("#send", [{ type: "visual-feedback", text: "Use a narrower list and keep the title visible", subagent }]));
     await page.locator("#finish").click();
     const seq = await send("#finish-yes", [{ type: "finish", subagent }]);

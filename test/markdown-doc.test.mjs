@@ -1,7 +1,7 @@
-// Unit tests for markdown-doc.mjs callstack code maps. No DOM, no server.
+// Unit tests for markdown-doc.mjs call trees and Mermaid diagram fences. No DOM, no server.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderDoc } from "../markdown-doc.mjs";
+import { renderDoc, mermaidKind } from "../markdown-doc.mjs";
 
 const fence = (body) => "```callstack\n" + body + "\n```";
 
@@ -53,4 +53,28 @@ test("a level jump falls back to a code block", () => {
 test("other fences keep rendering as plain code blocks", () => {
   const html = renderDoc("```js\nconst a = 1;\n```");
   assert.equal(html, '<pre><code class="language-js">const a = 1;</code></pre>');
+});
+
+test("mermaidKind labels sequence diagrams, state machines and other diagrams", () => {
+  assert.equal(mermaidKind("sequenceDiagram\nA->>B: hi"), "时序图");
+  assert.equal(mermaidKind("%% comment\nstateDiagram-v2\n[*] --> A"), "状态机图");
+  assert.equal(mermaidKind("flowchart LR\nA-->B"), "流程图");
+});
+
+test("mermaid fence renders a diagram figure with escaped source and collapsible annotation copy", () => {
+  const src = "sequenceDiagram\n    A->>B: check <ok> & \"go\"\n    B-->>A: done";
+  const html = renderDoc("```mermaid\n" + src + "\n```");
+  assert.match(html, /^<figure class="mermaid-fig" data-mm-id="mmd-1" data-mm-kind="时序图">/);
+  assert.match(html, /<pre class="mermaid-fallback"><code class="language-mermaid">sequenceDiagram\n    A-&gt;&gt;B: check &lt;ok&gt; &amp; &quot;go&quot;/);
+  assert.match(html, /<details class="mermaid-src"><summary>Mermaid 源码<\/summary>/);
+  assert.ok(html.includes("A-&gt;&gt;B"));
+  assert.ok(!html.includes("->>"), "arrow inside raw source must stay HTML-escaped");
+});
+
+test("multiple mermaid diagrams get unique ids and correct kind captions", () => {
+  const md = "```mermaid\nsequenceDiagram\nA->>B: x\n```\n\n```mermaid\nstateDiagram-v2\n[*] --> S\n```";
+  const html = renderDoc(md);
+  assert.equal((html.match(/class="mermaid-fig"/g) || []).length, 2);
+  assert.ok(html.includes('data-mm-id="mmd-1"') && html.includes('data-mm-id="mmd-2"'));
+  assert.ok(html.includes('data-mm-kind="时序图"') && html.includes('data-mm-kind="状态机图"'));
 });

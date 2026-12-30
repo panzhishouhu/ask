@@ -443,9 +443,11 @@ On a `finish` action, or when the user says finish in the terminal:
    - **Terms** (each with its Avoid list);
    - **Background** (the problem in the user's words, plus any verified facts or constraints
      that shaped the plan);
-   - **Implementation plan** (the main body): files/modules to touch, data and API shapes,
-     state transitions, interaction behaviour, compatibility/migration notes, sequencing,
-     and what to test. Concrete enough to start coding;
+   - **Implementation plan** (the main body): organize by **change unit** (a feature, module
+     or interface group being changed, named by what it does — not a flat inventory of
+     files). Each change unit names the files/classes it touches, then covers its interface
+     examples, code call tree, runtime sequence and/or state machine, data and error
+     handling, compatibility/migration notes, and what to test. Concrete enough to start coding;
    - **Risks**;
    - **Open questions** (only unresolved items: deferred questions with what would reopen
      them, and discussion threads that ended without a decision).
@@ -455,31 +457,90 @@ On a `finish` action, or when the user says finish in the terminal:
    The decisions shape the plan; they are not restated in it. Importance levels and
    `durable` also stay out of the document. Do not compress: a reader with no access to the
    session must be able to build from it. It is the human-facing deliverable reviewed in the
-   browser at `/doc`, so use regular markdown blocks (headings, lists, tables, fenced code);
-   the viewer renders them.
+   browser at `/doc`, so use regular markdown blocks (headings, lists, tables, fenced code,
+   `callstack` and `mermaid` fences); the viewer renders them (including Mermaid diagrams
+   as SVG offline).
 
-   **Code map (part of step 1).** When the plan changes code, open the Implementation plan
-   with one call chain per change unit — from the nearest entry point (HTTP route, CLI
-   command, exported function, event handler) to the function being changed — with each
-   function's signature. A greenfield plan draws the chain the change will create. Write
-   each chain as a `callstack` fence:
+   **Mandatory development-design content (hard rules for every plan that touches code):**
+
+   1. **Changed interfaces must include request and response examples (入参/出参示例).**
+      Every added or modified external interface — HTTP endpoint, gRPC/RPC method,
+      message/topic, CLI command or callback — must show a realistic **入参示例** and
+      **出参示例** in fenced code blocks (`json` for JSON APIs, `protobuf` or language
+      syntax where appropriate), plus a compact field table noting new/changed fields,
+      types, required/optional and constraints. Show the success response and at least
+      one changed or important failure response / boundary case (e.g. pool exhausted,
+      parameter invalid). Never write only a URL, DTO/class names or a bare list of field
+      names. For internal Java method contract changes with no external interface, show
+      the signature and concrete argument/return example values in a short code block.
+   2. **Changed code must have a code call tree (`callstack`) inside its change unit — no
+      standalone 代码地图 / Code map section.** Put one or more `callstack` fences directly
+      inside the change unit they describe. **Do not** create a separate "代码地图（现有落点）"
+      / "Code map" chapter, and **do not** write flat bullet lists of controller/service
+      names with method:line numbers: once the detailed design has call trees, contracts
+      and diagrams per change unit, a separate code map is redundant noise. Each call
+      tree runs from the nearest entry point (HTTP route/controller method, scheduled job,
+      listener, exported function) down through the changed functions:
 
 ```callstack
-GET /doc  server.mjs:406
-└─ docTarget()  server.mjs:357
-   └─ renderDoc(source)  markdown-doc.mjs:73  [changed]
-      └─ renderCallstack(lines)  markdown-doc.mjs:88  [new]
+POST /dial-account/import (importDialAccounts(DialImportReq req))  DrResDialAccountController.java:62
+└─ importDialAccounts(ImportContext ctx)  DrResDialAccountService.java:1234  [changed]
+   ├─ computeQuota(int poolId)  DrResDialAccountService.java:825  [unverified]
+   └─ assignAccountNumber(ImportContext ctx)  DrResDialAccountService.java:1460  [new]
 ```
 
-   - One node per line: the signature in the target language's notation
-     (`ClassName.methodName(String a, Integer b)`), two or more spaces, `file:line`, then
-     optionally two spaces and `[changed]`, `[new]` or `[unverified]`. Levels indent by
-     three columns; the `└─` glyphs are decorative.
-   - Read the target code before writing a chain: every `file:line` and signature comes from
-     what you read. Tag a node you cannot confirm `[unverified]` and repeat it under Open
-     questions; never invent a location.
-   - Go one level below a changed function only when its signature or contract changes.
-   - A plan that changes no code has no Code map.
+      - One node per line: signature in the target language's notation, two or more
+        spaces, `file:line`, then optionally two spaces and `[changed]`, `[new]` or
+        `[unverified]`. Levels indent by three columns (`└─` glyphs are decorative).
+      - Read the target code before writing a chain: every `file:line` and signature
+        comes from what you read. Tag an unconfirmed node `[unverified]` and repeat it
+        under Open questions; never invent an existing location. For a brand-new file
+        that does not exist yet, use its planned path with `:1` and tag `[new]`.
+      - Go one level below a changed function when its signature/contract changes or to
+        show a newly added branch; do not pad the tree with untouched helpers. A plan
+        that changes no code needs no call trees.
+
+   3. **Logic sequence diagrams and state machine diagrams (`mermaid`) are required.**
+      Every plan with non-trivial runtime logic includes at least one `sequenceDiagram`
+      showing the primary flow end to end (participants, call order, sync/async arrows
+      `->>` / `-->>`, and `alt` / `else` / `opt` / `loop` blocks for branches, retries,
+      error and timeout paths). Whenever a status/lifecycle field is introduced or changed
+      (e.g. `preset_status` values like `0/1/2`), include a `stateDiagram-v2` diagram
+      **and** a matching transition table (`当前状态 | 触发事件/条件 | 执行动作 | 下一状态`)
+      right beside it. Write these as `mermaid` fences: the viewer renders them as real
+      SVG diagrams offline using the locally served Mermaid bundle (`/vendor/mermaid.min.js`).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Controller
+    participant S as DialAccountService
+    participant DB as AccountRepository
+    C->>S: importDialAccounts(req)
+    S->>DB: queryAvailable(poolKey)
+    alt pool has free accounts
+        DB-->>S: free list
+        S->>DB: batchAssign(free)
+        S-->>C: ImportResp(assignedCount)
+    else pool exhausted
+        S-->>C: NO_AVAILABLE_ACCOUNT
+    end
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: 写入记录
+    Pending --> Success: 下发回调成功
+    Pending --> Failed: 下发异常/超时
+    Failed --> Pending: 重试或重置
+    Success --> [*]
+```
+
+      Keep Mermaid syntax clean so it parses: do not put unescaped `"` inside message or
+      state labels; wrap participant aliases or tricky labels in brackets/quotes as
+      needed; keep `sequenceDiagram` for flows and `stateDiagram-v2` for state machines.
+      Follow each diagram with short prose covering the failure compensation and edge
+      rules the drawing cannot express — diagrams complement the text, never replace it.
 2. Patch `"finished": { "doc": … }` and `"agent": { "status": "waiting" }`
    (after a page Finish this is the send's one patch, with `handled`); the page shows the
    review overview and switches interview answers to read-only records (individually
@@ -518,7 +579,8 @@ list and table of contents, the right rail keeps showing open review follow-ups
 bar switches between **发送给 AI** (when interview items are staged or reopened questions
 exist) and **提交批注给 AI** / **确认文档并开始执行**. `/doc` 302-redirects to `/?view=doc`
 (and `/doc/fragment` returns fresh rendered HTML JSON for in-place updates). The document
-view renders headings, lists, tables, fenced code and code maps with text selection and
+view renders headings, lists, tables, fenced code, `callstack` call trees and Mermaid
+sequence/state diagrams (drawn offline as SVG) with text selection and
 annotations. This is a post-finish workflow: settled interview questions stay read-only
 unless the user explicitly reopens one (**重新讨论此问题** → sends `reopen`; answering it
 sends `answer` and unlocks only that question while `finished` stays set). Ambiguous

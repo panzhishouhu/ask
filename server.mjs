@@ -380,6 +380,12 @@ function cmdServe(o) {
     if (req.method === "GET" && pathname === "/") {
       return send(res, 200, pageHtml(), "text/html; charset=utf-8");
     }
+    // Vendored offline Mermaid bundle (MIT, vendor/LICENSE.mermaid) for sequence and state diagrams.
+    if (req.method === "GET" && (pathname === "/vendor/mermaid.min.js" || pathname === "/mermaid.min.js")) {
+      const f = path.join(HERE, "vendor", "mermaid.min.js");
+      if (!fs.existsSync(f)) return send(res, 404, "// mermaid bundle not installed\n", "application/javascript; charset=utf-8");
+      return send(res, 200, fs.readFileSync(f), "application/javascript; charset=utf-8", { "cache-control": "public, max-age=86400" });
+    }
     if (req.method === "GET" && pathname === "/state") {
       // `patch` swaps state.json in atomically, but a hand-written file can be caught mid-write:
       // then serve the last parse that worked.

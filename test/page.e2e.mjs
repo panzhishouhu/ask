@@ -154,22 +154,25 @@ try {
     check("markdown: only absolute https links render", JSON.stringify(mdLinks) === JSON.stringify([["https://example.com/guide", "_blank", "noopener noreferrer"]]), JSON.stringify(mdLinks));
     await goQ("q3");
 
-    // Auto-included text drafts (no "Stage text" button).
+    // Explicit input-then-submit: text never joins Send until its submit button is clicked.
     await clickOpt("B"); // rec is B -> kind accept
     check("staging option B stages accept, dims other options", await page.locator(".card.picked").count() === 1 && await page.locator(".opt.staged[data-opt='B']").count() === 1);
-    check("no Stage-text button exists", await page.locator("#stage-thread, #stage-feedback").count() === 0);
+    check("explicit submit buttons exist for free answer and thread", await page.locator("#submit-answer").count() === 1 && await page.locator("#submit-thread").count() === 1);
     await page.locator("#thread-in").fill("Would Alpha be simpler?");
-    check("typed thread draft immediately counts toward Send", (await page.locator("#send").textContent()) === "发送 (2)");
-    check("thread draft not rendered as a staged chat bubble", await page.locator("aside .msg.staged").count() === 0);
+    check("typed thread text alone does NOT count toward Send", (await page.locator("#send").textContent()) === "发送 (1)" && await page.locator("aside .msg.staged").count() === 0);
+    await page.locator("#submit-thread").click();
+    check("clicking 提交讨论 stages thread bubble and counts 2, clears textarea", (await page.locator("#send").textContent()) === "发送 (2)" && await page.locator("aside .msg.staged").count() === 1 && (await page.locator("#thread-in").inputValue()) === "");
     cr = await readable(["#send", "color"], ["#send", "backgroundColor"], 4.5);
     check("theme: primary send button readable", await page.locator("#send").isEnabled() && cr.ok, cr.extra);
 
-    // Free-text draft on q4 also auto-counts; removable via footer chip.
+    // Free-text answer on q4 also requires clicking 提交回答; staged answer removable via footer chip.
     await goQ("q4");
     await page.locator("#free").fill("Short and sweet");
-    check("free answer draft immediately counts and previews on card", (await page.locator("#send").textContent()) === "发送 (3)" && (await page.locator(".draft-free-line").textContent()).includes("Short and sweet"));
-    await page.locator('[data-rm-draft="free:q4"]').click();
-    check("removing free draft from footer chip restores count", (await page.locator("#send").textContent()) === "发送 (2)" && (await page.locator("#free").inputValue()) === "");
+    check("typed free answer alone does NOT count toward Send", (await page.locator("#send").textContent()) === "发送 (2)" && await page.locator(".staged-line").count() === 0);
+    await page.locator("#submit-answer").click();
+    check("clicking 提交回答 stages text answer on card and clears box", (await page.locator("#send").textContent()) === "发送 (3)" && (await page.locator(".staged-line").textContent()).includes("Short and sweet") && (await page.locator("#free").inputValue()) === "");
+    await page.locator('[data-rm-staged="q4"]').click();
+    check("removing staged free answer from footer chip restores count", (await page.locator("#send").textContent()) === "发送 (2)");
     await goQ("q3");
 
     // Explore sends immediately (seq 1).
@@ -179,18 +182,17 @@ try {
     sentSeq.explore = exploreEv.seq;
     check("explore sends immediately as its own event", JSON.stringify(exploreEv.actions) === JSON.stringify([{ q: "q3", type: "explore" }]), JSON.stringify(exploreEv.actions));
     await page.waitForFunction(() => document.getElementById("explore").textContent.includes("分析中…"));
-    check("explore button disabled while exploring; typed draft kept", await page.locator("#explore").isDisabled() && (await page.locator("#thread-in").inputValue()) === "Would Alpha be simpler?");
+    check("explore button disabled while exploring; submitted thread unaffected", await page.locator("#explore").isDisabled() && (await page.locator(".msg.staged").textContent()).includes("Would Alpha be simpler?"));
     check("footer shows the explore send as sent", (await page.locator("#staged-list").textContent()).includes(`已发送 #${sentSeq.explore}`));
     check("nav shows staged mark", (await page.locator(".item.selected .mark").textContent()) === "待发送");
     await page.locator("#free").fill("draft text that should survive reload");
 
     await page.reload();
     await page.locator(".item").first().waitFor();
-    check("staging and typed drafts survive reload", (await page.locator("#send").textContent()) === "发送 (3)" && (await page.locator("#explore").textContent()).includes("分析中…"));
-    check("draft text survives reload", (await page.locator("#free").inputValue()) === "draft text that should survive reload");
+    check("staged items survive reload while unsubmitted text stays uncounted", (await page.locator("#send").textContent()) === "发送 (2)" && (await page.locator("#explore").textContent()).includes("分析中…"));
+    check("unsubmitted draft text survives reload in textarea", (await page.locator("#free").inputValue()) === "draft text that should survive reload");
     check("send disabled while explore send unacknowledged", await page.locator("#send").isDisabled());
-    await page.locator('[data-rm-draft="free:q3"]').click();
-    check("footer chip removes only the free draft", (await page.locator("#send").textContent()) === "发送 (2)");
+    check("unsubmitted text has no footer staged chip", (await page.locator("[data-rm-draft]").count()) === 0);
 
     const s0 = fixture(); s0.agent = { status: "waiting", since: new Date().toISOString(), handled: sentSeq.explore };
     s0.questions[2].explore = { at: now, rows: [{ option: "A", pros: ["Fast"], cons: ["Rigid"] }, { option: "B", pros: ["Balanced", "Safe"], cons: ["Slower"] }, { option: "C", pros: ["Rich"], cons: ["Complex", "Costly"] }] };
@@ -213,7 +215,7 @@ try {
     check("free-text question has no option list", await page.locator(".opt").count() === 0);
     check("free-text question shows suggested text", (await page.locator(".why").textContent()).includes("建议：") && (await page.locator(".why").textContent()).includes("Something short"));
     await page.locator("#defer").click();
-    check("send label counts defer + answer + thread draft (3)", (await page.locator("#send").textContent()) === "发送 (3)");
+    check("send label counts staged defer + answer + staged thread only (3)", (await page.locator("#send").textContent()) === "发送 (3)");
 
     check("header Visualize button before any visual", await page.locator("header #visualize").isVisible() && (await page.locator("#visualize").textContent()) === "可视化");
     check("subagent toggle tucked inside gear menu, checked by default", await page.locator("#use-subagent").isHidden() && await page.locator("#use-subagent").isChecked());
@@ -258,7 +260,9 @@ try {
     const pos = await scrollPos();
     check("send keeps thread that was at bottom at bottom", wasAtBottom.top > 100 && pos.room - pos.top <= 40, JSON.stringify(pos));
     check("send event has 3 actions with expected shapes", ev.actions.length === 3 && JSON.stringify(ev.actions.map((a) => `${a.q}:${a.type}${a.kind ? ":" + a.kind : ""}${a.option ? ":" + a.option : ""}`).sort()) === JSON.stringify(["q3:answer:accept:B", "q3:thread", "q4:defer"]), JSON.stringify(ev.actions));
-    check("staging and thread draft cleared after send", (await page.locator("#send").textContent()) === "发送给 AI");
+    check("staged items cleared after send", (await page.locator("#send").textContent()) === "发送给 AI");
+    await goQ("q3");
+    check("unsubmitted free text is NOT sent and remains in textarea", (await page.locator("#free").inputValue()) === "draft text that should survive reload" && ev.actions.every((a) => a.text !== "draft text that should survive reload"));
 
     // Pending indicators until handled.
     await goQ("q4");
@@ -310,7 +314,9 @@ try {
     await goQ("q3"); await page.locator("#clear-staged").click().catch(() => {});
     await goQ("q4");
     await page.locator("#thread-in").fill("Meanwhile, a question");
-    check("send enabled while background draw runs (typed thread counts 1)", await page.locator("#send").isEnabled() && (await page.locator("#send").textContent()) === "发送 (1)");
+    check("unsubmitted thread during background draw not staged", (await page.locator("#send").textContent()) === "发送给 AI");
+    await page.locator("#submit-thread").click();
+    check("submit-thread stages and enables send during draw (1)", await page.locator("#send").isEnabled() && (await page.locator("#send").textContent()) === "发送 (1)");
     before = countLines();
     await page.locator("#send").click();
     const midEv = await nextSend(before);
@@ -338,13 +344,15 @@ try {
     check("right panel is visual feedback in Chinese", (await page.locator("aside .head h3").textContent()).includes("可视化反馈"));
 
     await page.locator("#feedback-in").fill("Make the list narrower");
-    check("typed feedback auto-counts without stage button", (await page.locator("#staged-list").textContent()).includes("可视化") && (await page.locator("#send").textContent()) === "发送 (1)");
+    check("typed feedback does NOT auto-count before submit", (await page.locator("#send").textContent()) === "发送给 AI");
+    await page.locator("#submit-feedback").click();
+    check("submit-feedback stages feedback chip and counts 1", (await page.locator("#staged-list").textContent()).includes("可视化反馈") && (await page.locator("#send").textContent()) === "发送 (1)" && (await page.locator("#feedback-in").inputValue()) === "");
     await openVisMenu();
     await page.locator("#use-subagent").uncheck();
     await page.keyboard.press("Escape");
     await page.reload();
     await page.waitForFunction(() => document.body.classList.contains("visualize"), null, { timeout: 15000 });
-    check("visualize view and typed feedback survive reload", (await page.locator("#feedback-in").inputValue()) === "Make the list narrower");
+    check("visualize view and staged feedback survive reload", (await page.locator("#send").textContent()) === "发送 (1)" && (await page.locator("#feedback-in").inputValue()) === "");
     await openVisMenu();
     check("subagent choice persists unchecked after reload", !(await page.locator("#use-subagent").isChecked()));
     await page.keyboard.press("Escape");
@@ -363,9 +371,10 @@ try {
     check("background redraw keeps iframe v1 and shows Chinese redraw label", (await page.locator("#visual-frame").getAttribute("src")).includes("v=1") && (await page.locator("#visual-strip").textContent()).includes("重新绘制中…") && await page.locator("#regen").count() === 0);
 
     await page.locator("#feedback-in").fill("And bigger type");
-    check("feedback composer and Send work during redraw", await page.locator("#send").isEnabled() && (await page.locator("#send").textContent()) === "发送 (1)");
-    await page.locator('[data-rm-draft="thread:__visual"]').click();
-    check("typed feedback removable from footer chip", (await page.locator("#feedback-in").inputValue()) === "" && (await page.locator("#send").textContent()) === "发送给 AI");
+    await page.locator("#submit-feedback").click();
+    check("feedback composer and staged feedback work during redraw", await page.locator("#send").isEnabled() && (await page.locator("#send").textContent()) === "发送 (1)");
+    await page.locator('[data-rm-vfb]').click();
+    check("staged feedback removable from footer chip", (await page.locator("#send").textContent()) === "发送给 AI");
 
     s.visual.drawing = { since: new Date(Date.now() - 11 * 60 * 1000).toISOString(), seq: sentSeq.fb }; writeState(s);
     await page.waitForFunction(() => !!document.getElementById("regen"), null, { timeout: 15000 });
@@ -376,10 +385,11 @@ try {
     await page.locator("#visualize").click();
     check("toggling back restores question card", await page.locator("body.visualize").count() === 0 && (await page.locator("#visualize").textContent()).includes("可视化 · v2"));
 
-    // Finish flow with typed note auto-shipped.
+    // Finish flow with explicitly submitted note.
     await page.waitForFunction(() => document.getElementById("finish").classList.contains("ready"), null, { timeout: 15000 });
     await goQ("q3");
     await page.locator("#thread-in").fill("final note");
+    await page.locator("#submit-thread").click();
     await page.locator("#finish").click();
     check("inline finish confirm shown", await page.locator("#finish-yes").count() === 1 && await page.locator("#finish-no").count() === 1);
     await page.locator("#finish-no").click();
@@ -389,7 +399,7 @@ try {
     await page.locator("#finish-yes").click();
     const finEv = await nextSend(before);
     sentSeq.fin = finEv.seq;
-    check("finish ships typed note first and finish action last", finEv.actions.length === 2 && finEv.actions[0].type === "thread" && finEv.actions[0].text === "final note" && finEv.actions[1].type === "finish" && finEv.actions[1].subagent === false, JSON.stringify(finEv.actions));
+    check("finish ships staged note first and finish action last", finEv.actions.length === 2 && finEv.actions[0].type === "thread" && finEv.actions[0].text === "final note" && finEv.actions[1].type === "finish" && finEv.actions[1].subagent === false, JSON.stringify(finEv.actions));
     await page.waitForFunction(() => document.getElementById("finish")?.textContent.includes("正在完成"), null, { timeout: 15000 });
     check("finish button shows in-progress spinner", await page.locator("#finish").isDisabled() && await page.locator("#finish .spin").count() === 1);
 
@@ -450,21 +460,26 @@ try {
   check("multi: send carries option sets", a5 && a5.kind === "accept" && JSON.stringify(a5.options) === '["A","C"]' && a6 && a6.kind === "option" && JSON.stringify(a6.options) === '["A","B","C"]', JSON.stringify(multiEv.actions));
   await page.waitForFunction(() => document.getElementById("send").textContent === "发送给 AI");
 
-  // Typed-but-unsent texts: all auto-join Send, stay in textareas on failure, clear on success.
+  // Explicit submit: text only joins Send via its submit button; failed Send keeps staged items for retry.
   s.agent = { status: "waiting", since: new Date().toISOString(), handled: sentSeq.multi };
   s.visual = { kind: "prototype", version: 2, at: new Date().toISOString(), note: "v2: narrower list", thread: [] };
   writeState(s);
   await page.waitForFunction(() => !document.getElementById("staged-list").textContent.includes("已发送 #"), null, { timeout: 15000 });
   await goQ("q4");
   await page.locator("#free").fill("Typed free answer");
-  check("typed free answer alone enables Send and counts (no unstaged warning)", await page.locator("#send").isEnabled() && (await page.locator("#send").textContent()) === "发送 (1)" && await page.locator("#unstaged-note").count() === 0);
+  check("unsubmitted free answer alone does NOT enable Send", await page.locator("#send").isDisabled() && (await page.locator("#send").textContent()) === "发送给 AI");
+  await page.locator("#submit-answer").click();
+  check("submit-answer stages free answer and clears box", (await page.locator("#send").textContent()) === "发送 (1)" && (await page.locator("#free").inputValue()) === "");
   await goQ("q3");
   await page.locator("#thread-in").fill("Typed on Q3 thread");
+  await page.locator("#submit-thread").click();
   await goQ("q5");
   await page.locator("#thread-in").fill("Typed on Q5 thread");
+  await page.locator("#submit-thread").click();
   await page.locator("#visualize").click();
   await page.locator("#feedback-in").fill("Typed visual note");
-  check("typed notes across questions and visual all count (4)", (await page.locator("#send").textContent()) === "发送 (4)", await page.locator("#send").textContent());
+  await page.locator("#submit-feedback").click();
+  check("explicitly submitted answers and notes across questions and visual count (4)", (await page.locator("#send").textContent()) === "发送 (4)", await page.locator("#send").textContent());
   await page.locator("#visualize").click();
   await capture("typed-drafts-footer.png");
 
@@ -473,15 +488,13 @@ try {
   await page.locator("#send").click();
   await page.waitForFunction(() => document.getElementById("send-why").textContent.includes("deliberate rejection"));
   await goQ("q4");
-  check("failed Send keeps free answer in its textarea", (await page.locator("#free").inputValue()) === "Typed free answer");
+  check("failed Send keeps staged free answer in staged-line for retry", (await page.locator(".staged-line").textContent()).includes("Typed free answer") && (await page.locator("#send").textContent()) === "发送 (4)");
   await goQ("q3");
-  check("failed Send keeps thread draft in its textarea", (await page.locator("#thread-in").inputValue()) === "Typed on Q3 thread" && await page.locator("aside .msg.staged").count() === 0);
+  check("failed Send keeps staged thread bubble for retry", await page.locator("aside .msg.staged").count() === 1 && (await page.locator("aside .msg.staged").textContent()).includes("Typed on Q3 thread"));
   await page.reload();
   await page.locator(".item").first().waitFor();
   await goQ("q3");
-  check("failed Send drafts persist across reload in textarea", (await page.locator("#thread-in").inputValue()) === "Typed on Q3 thread");
-  await goQ("q4");
-  check("failed Send free answer persists across reload", (await page.locator("#free").inputValue()) === "Typed free answer");
+  check("staged items persist across reload even after failure", await page.locator("aside .msg.staged").count() === 1 && (await page.locator("#send").textContent()) === "发送 (4)");
   await page.unroute("**/send", rejectSend);
 
   before = countLines();
@@ -489,27 +502,29 @@ try {
   const typedEv = await nextSend(before);
   sentSeq.typed = typedEv.seq;
   const typedShape = typedEv.actions.map((a) => a.type === "visual-feedback" ? `visual:${a.type}:${a.text}` : `${a.q}:${a.type}:${a.kind === "text" ? "text:" + a.text : a.text || ""}`).sort();
-  check("send ships all typed answers and notes together", typedShape.length === 4 && typedShape.includes("q4:answer:text:Typed free answer") && typedShape.includes("q3:thread:Typed on Q3 thread") && typedShape.includes("q5:thread:Typed on Q5 thread") && typedShape.includes("visual:visual-feedback:Typed visual note"), JSON.stringify(typedEv.actions));
+  check("send ships all staged answers and notes together", typedShape.length === 4 && typedShape.includes("q4:answer:text:Typed free answer") && typedShape.includes("q3:thread:Typed on Q3 thread") && typedShape.includes("q5:thread:Typed on Q5 thread") && typedShape.includes("visual:visual-feedback:Typed visual note"), JSON.stringify(typedEv.actions));
   await goQ("q4");
-  check("cleared free box shows pending answer and empty textarea after successful send", (await page.locator("#free").inputValue()) === "" && await page.locator(".opt.pending.text-answer").count() === 1);
+  check("staged free answer shows pending answer and empty textarea after successful send", (await page.locator("#free").inputValue()) === "" && await page.locator(".opt.pending.text-answer").count() === 1);
   await goQ("q3");
-  check("cleared thread box empty and message shown as sending", (await page.locator("#thread-in").inputValue()) === "" && (await page.locator("aside .msg.pending").textContent()).includes("Typed on Q3 thread"));
+  check("staged thread bubble becomes pending message after send", (await page.locator("#thread-in").inputValue()) === "" && (await page.locator("aside .msg.pending").textContent()).includes("Typed on Q3 thread"));
 
-  // Finish with typed note: failure preserves text in box; retry ships it.
+  // Finish: only explicitly submitted thread ships; unsubmitted text stays in its box.
   s.agent = { status: "waiting", since: new Date().toISOString(), handled: typedEv.seq };
   writeState(s);
   await page.waitForFunction(() => !document.getElementById("finish").disabled, null, { timeout: 15000 });
   await page.locator("#thread-in").fill("Typed before finishing");
+  await page.locator("#submit-thread").click();
+  await page.locator("#thread-in").fill("Left unsubmitted during finish");
   await page.route("**/send", rejectSend);
   await page.locator("#finish").click(); await page.locator("#finish-yes").click();
   await page.waitForFunction(() => document.getElementById("send-why").textContent.includes("deliberate rejection"));
-  check("failed Finish preserves typed thread in textarea", (await page.locator("#thread-in").inputValue()) === "Typed before finishing" && await page.locator("aside .msg.staged").count() === 0);
+  check("failed Finish preserves staged bubble and unsubmitted text separately", (await page.locator("#thread-in").inputValue()) === "Left unsubmitted during finish" && (await page.locator("aside .msg.staged").textContent()).includes("Typed before finishing"));
   await page.unroute("**/send", rejectSend);
   before = countLines();
   await page.locator("#finish").click(); await page.locator("#finish-yes").click();
   const typedFin = await nextSend(before);
   sentSeq.typedFin = typedFin.seq;
-  check("finish carries typed discussion before finish action", typedFin.actions.length === 2 && typedFin.actions[0].q === "q3" && typedFin.actions[0].type === "thread" && typedFin.actions[1].type === "finish", JSON.stringify(typedFin.actions));
+  check("finish carries only submitted discussion before finish action", typedFin.actions.length === 2 && typedFin.actions[0].q === "q3" && typedFin.actions[0].type === "thread" && typedFin.actions[0].text === "Typed before finishing" && typedFin.actions[1].type === "finish", JSON.stringify(typedFin.actions));
 
   // Importance levels + rating chips.
   const R = (ux, correct, risk, cost) => ({ ux, correct, risk, cost });
@@ -652,6 +667,7 @@ else {
     await lp.locator('.item[data-q="q3"]').click();
     await lp.locator(".opt.rec").click();
     await lp.locator("#thread-in").fill("Typed over the LAN");
+    await lp.locator("#submit-thread").click();
     const lnBefore = llines.length;
     await lp.locator("#send").click();
     for (let i = 0; i < 200 && llines.length <= lnBefore; i++) await sleep(50);

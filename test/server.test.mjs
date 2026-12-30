@@ -28,7 +28,7 @@ async function startServe(session, extra = []) {
   const child = spawn(process.execPath, [SERVER, "serve", "--session", session, ...extra], { env, stdio: ["ignore", "pipe", "inherit"] });
   const out = lineReader(child.stdout);
   const ready = JSON.parse(await out.nth(1));
-  const stop = () => new Promise((res) => { if (child.exitCode !== null) return res(); child.on("exit", res); child.kill(); });
+  const stop = () => new Promise((res) => { if (child.exitCode !== null || child.signalCode !== null) return res(); child.on("exit", res); child.kill(); });
   return { child, ready, out, stop };
 }
 const newSession = (cwd, topic = "Fonts") => JSON.parse(run(["new", "--topic", topic], { cwd }));
@@ -36,10 +36,10 @@ const newSession = (cwd, topic = "Fonts") => JSON.parse(run(["new", "--topic", t
 test("new: outside git the key comes from the cwd; state.json skeleton is written", () => {
   const cwd = tmp("grill-nogit-");
   const out = newSession(cwd);
-  const real = realpathSync(cwd);
-  assert.equal(out.project, real);
-  assert.equal(out.key, real.replace(/^\//, "").replace(/\//g, "-"));
-  assert.ok(out.session.startsWith(join(home, "sessions", out.key) + "/"), out.session);
+  const real = realpathSync.native(cwd);
+  assert.equal(realpathSync.native(out.project), real);
+  assert.equal(out.key, real.replace(/^[\\/]+/, "").replace(/[\\/:]+/g, "-"));
+  assert.equal(dirname(out.session), join(home, "sessions", out.key), out.session);
   const state = JSON.parse(readFileSync(join(out.session, "state.json"), "utf8"));
   assert.equal(state.topic, "Fonts");
   assert.deepEqual(state.questions, []);
@@ -56,7 +56,7 @@ test("new: a git repo and one of its worktrees share one key; two sessions never
   git(["worktree", "add", "-q", wt, "-b", "side"], repo);
   const a = newSession(repo), b = newSession(wt), c = newSession(repo);
   assert.equal(a.key, b.key);
-  assert.equal(a.project, realpathSync(repo));
+  assert.equal(realpathSync.native(a.project), realpathSync.native(repo));
   assert.equal(b.project, realpathSync(repo));
   assert.notEqual(a.session, c.session);
 });
@@ -1249,7 +1249,7 @@ async function serveWithOpen(session, path, extra = ["--open"]) {
   const out = lineReader(child.stdout);
   let err = ""; child.stderr.on("data", (d) => { err += d; });
   const ready = JSON.parse(await out.nth(1));
-  const stop = () => new Promise((res) => { if (child.exitCode !== null) return res(); child.on("exit", res); child.kill(); });
+  const stop = () => new Promise((res) => { if (child.exitCode !== null || child.signalCode !== null) return res(); child.on("exit", res); child.kill(); });
   return { child, ready, out, stop, stderr: () => err };
 }
 const waitFor = async (cond) => { for (let i = 0; i < 40 && !cond(); i++) await sleep(100); return cond(); };
@@ -1442,4 +1442,34 @@ test("unified shell routes: / injects BOOT, /doc redirects preserving token, /do
   const rq = { id: "rq-link", section: "背景", quote: "句子", comment: "确认", rec: "建议 A", question: "按哪个？", status: "open", q: "q1" };
   applied(session, { review: { questions: [rq] } });
   rejected(session, { review: { questions: [{ ...rq, q: 42 }] } }, /review\.questions\[0\]\.q must be a string/);
+});
+
+test("offline mermaid route serves the vendored bundle with JS type and caching, and fragment emits mermaid figures", async (t) => {
+  const cwd = tmp("grill-mermaid-route-");
+  const project = realpathSync(cwd);
+  mkdirSync(join(project, "docs"), { recursive: true });
+  const { session } = newSession(project, "Mermaid route");
+  const stateFile = join(session, "state.json");
+  const st = JSON.parse(readFileSync(stateFile, "utf8"));
+  st.project = project;
+  st.doc = "docs/seq.md";
+  writeFileSync(stateFile, JSON.stringify(st, null, 2));
+  writeFileSync(join(project, "docs", "seq.md"), "# 图示例\n\n```mermaid\nsequenceDiagram\nA->>B: call\n```\n");
+
+  const s = await startServe(session);
+  t.after(s.stop);
+  const base = s.ready.url.replace(/\/$/, "");
+
+  for (const p of ["/vendor/mermaid.min.js", "/mermaid.min.js"]) {
+    const r = await fetch(base + p);
+    assert.equal(r.status, 200, p);
+    assert.match(r.headers.get("content-type") || "", /application\/javascript/);
+    assert.match(r.headers.get("cache-control") || "", /max-age=86400/);
+    const body = await r.text();
+    assert.ok(body.length > 1_000_000, "vendored UMD bundle is self-contained");
+  }
+
+  const frag = await (await fetch(base + "/doc/fragment")).json();
+  assert.match(frag.html, /<figure class="mermaid-fig"[^>]*data-mm-kind="时序图"/);
+  assert.ok(frag.html.includes("A-&gt;&gt;B: call"));
 });

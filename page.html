@@ -184,8 +184,8 @@
   .chip.p { background: var(--chip-p-bg); color: var(--chip-p-ink); border-color: var(--chip-p-line); }
   .opt.chosen { background: var(--ok-soft); border-color: var(--ok); } .opt.chosen .k, .opt.chosen .tag { color: var(--ok); } .opt.chosen .check { visibility: visible; }
   /* Once an answer is picked (staged or recorded), everything but the picked box reads as disabled; hover or focus wakes a part back up. */
-  .card.picked .body, .card.picked .why, .card.picked .note-taste, .card.picked .answer-row, .card.picked .links, .card.picked .opt:not(.chosen):not(.staged):not(.pending) { opacity: .45; transition: opacity .15s; }
-  .card.picked .opt:not(.chosen):not(.staged):not(.pending):hover, .card.picked .answer-row:focus-within, .card.picked .links:hover { opacity: 1; }
+  .card.picked .body, .card.picked .why, .card.picked .note-taste, .card.picked .answer-row textarea, .card.picked .links, .card.picked .opt:not(.chosen):not(.staged):not(.pending) { opacity: .45; transition: opacity .15s; }
+  .card.picked .opt:not(.chosen):not(.staged):not(.pending):hover, .card.picked .answer-row textarea:focus-within, .card.picked .answer-row textarea:focus, .card.picked .links:hover { opacity: 1; }
   .opt.text-answer { cursor: default; } .opt.text-answer .tag { color: var(--ok); } .opt.text-answer:hover { border-color: var(--ok); }
   .opt.staged { border-color: var(--stage); box-shadow: 0 0 0 1px var(--stage); background: var(--stage-soft); }
   .opt.pending { border-color: var(--stage); border-style: dashed; } .opt.pending .k { color: var(--stage); } .opt .check.pending { visibility: visible; color: var(--stage); display: flex; align-items: center; justify-content: center; }
@@ -198,7 +198,11 @@
   .pending-line { margin-top: 10px; font-size: 14px; color: var(--stage); display: flex; align-items: center; gap: 8px; }
   .answer-row { display: block; margin-top: 20px; }
   .draft-hint { font-size: 12px; color: var(--ink-3); margin-top: 5px; }
-  .draft-free-line { display: flex; gap: 10px; align-items: center; }
+  .submit-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+  .submit-row .draft-hint { margin-top: 0; }
+  button.submit-btn { padding: 6px 14px; font-size: 13px; font-weight: 600; background: var(--ink); color: var(--bg); border-color: var(--ink); border-radius: 6px; }
+  button.submit-btn:hover:not(:disabled) { opacity: .88; }
+  button.submit-btn:disabled { opacity: .45; cursor: default; }
   .finish-home { max-width: 680px; margin-top: 12px; }
   .finish-card { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 32px 34px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
   .finish-card .eyebrow { font-size: 12px; font-weight: 600; color: var(--ok); letter-spacing: .06em; }
@@ -406,6 +410,24 @@
   #doc-content .callstack .cs-badge.chg { color: var(--stage-ink); background: var(--stage-soft); }
   #doc-content .callstack .cs-badge.new { color: var(--ok-ink); background: var(--ok-soft); }
   #doc-content .callstack .cs-badge.unv { color: var(--danger-ink); background: var(--warn-soft); }
+  /* Mermaid diagrams (sequence / state machine): SVG canvas + collapsible source for annotations. */
+  #doc-content .mermaid-fig { margin: 1.1em 0; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); overflow: hidden; }
+  #doc-content .mermaid-cap { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 12px; background: var(--hover); border-bottom: 1px solid var(--rule); font-size: 12.5px; color: var(--ink-2); }
+  #doc-content .mermaid-kind { font-weight: 600; color: var(--ink); }
+  #doc-content .mermaid-kind::after { content: " · Mermaid"; font-weight: 400; color: var(--ink-3); }
+  #doc-content .mermaid-tools { display: inline-flex; gap: 6px; }
+  #doc-content .mermaid-tools button { font-size: 12px; padding: 2px 10px; border: 1px solid var(--rule); border-radius: 5px; background: var(--panel); color: var(--ink-2); cursor: pointer; }
+  #doc-content .mermaid-tools button:hover { color: var(--ink); border-color: var(--ink-3); }
+  #doc-content .mermaid-canvas { padding: 16px 14px; overflow: auto; max-height: 70vh; background: var(--paper); }
+  #doc-content .mermaid-canvas svg { display: block; margin: 0 auto; max-width: none; height: auto; }
+  #doc-content .mermaid-canvas pre.mermaid-fallback { margin: 0; }
+  #doc-content .mermaid-fig.mm-err .mermaid-kind { color: var(--danger); }
+  #doc-content .mermaid-errmsg { margin: 0 0 10px; padding: 8px 12px; border: 1px dashed var(--danger); border-radius: 6px; background: var(--warn-soft); color: var(--danger-ink); font-size: 13px; line-height: 1.5; }
+  #doc-content .mermaid-src { border-top: 1px solid var(--rule); font-size: 12.5px; color: var(--ink-3); }
+  #doc-content .mermaid-src summary { padding: 6px 12px; cursor: pointer; user-select: none; background: var(--bg); }
+  #doc-content .mermaid-src pre { margin: 0; border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: var(--hover); }
+  .mermaid-fig.mm-full { position: fixed; inset: 0; z-index: 65; margin: 0; border: 0; border-radius: 0; display: flex; flex-direction: column; box-shadow: 0 0 0 100vmax rgba(0,0,0,.35); }
+  .mermaid-fig.mm-full .mermaid-canvas { flex: 1; max-height: none; padding: 28px; }
   #doc-content table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 14px; display: block; overflow-x: auto; }
   #doc-content th, #doc-content td { border: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
   #doc-content th { background: var(--hover); font-weight: 600; white-space: nowrap; }
@@ -648,7 +670,7 @@
   <span class="staged-list" id="staged-list"></span>
   <div id="review-hint" hidden></div>
   <span class="warn" id="send-why"></span>
-  <span class="hint" id="kbd-hint">Ctrl/⌘ + Enter 发送</span>
+  <span class="hint" id="kbd-hint">Ctrl/⌘ + Enter 提交</span>
   <span id="finish-area"></span>
   <button class="primary" id="send" type="button" disabled>发送给 AI</button>
   <button class="primary" id="submit-anns" type="button" disabled hidden>提交批注给 AI</button>
@@ -855,25 +877,33 @@ const allSettled = () => qs().length > 0 && !qs().some(isOpen);
 // while the agent works, since it is busy with a send then rather than waiting for the next.
 const unheard = () => !!S && !S.finished && !gone && !!listener && listener.listening === false && (S.agent || {}).status !== "working";
 function stagedCount() {
-  let n = local.vfeedback.length + typedNotes().length + typedAnswers().length;
+  let n = local.vfeedback.length;
   for (const s of Object.values(local.staged)) n += (s.answer ? 1 : 0) + (s.defer ? 1 : 0) + (s.reopen ? 1 : 0) + (s.thread ? s.thread.length : 0);
   return n;
 }
-// Every non-empty text box joins the next Send automatically — no separate "Stage text" step.
-// Drafts stay in their textareas until the server accepts the send, so a failed send loses nothing.
+// Text boxes never join Send by themselves. Only clicking the box's submit button
+// (or Ctrl/⌘ + Enter inside it) moves text into the staged list; unsubmitted text stays
+// in local.drafts purely as an unsubmitted draft across reloads and view switches.
 const typed = (d, k) => (d && typeof d[k] === "string" ? d[k].trim() : "");
-const typedNotes = () => Object.entries(local.drafts).filter(([id, d]) => typed(d, "thread") && (id === "__visual" ? hasVisual() : !!byId(id))).map(([id, d]) => ({ id, text: typed(d, "thread") }));
-const typedAnswers = () => Object.entries(local.drafts).filter(([id, d]) => id !== "__visual" && typed(d, "free") && byId(id)).map(([id]) => id);
-function clearSentDrafts(snapshot) {
-  for (const [id, d] of Object.entries(snapshot || {})) {
-    const cur = local.drafts[id];
-    if (!cur) continue;
-    for (const k of ["free", "thread"]) if (typeof d[k] === "string" && cur[k] === d[k]) delete cur[k];
-    if (!cur.free && !cur.thread) delete local.drafts[id];
-  }
-}
 function stageFeedback(text) { local.vfeedback.push(text); if (local.drafts.__visual) delete local.drafts.__visual.thread; commit(); }
 function removeFeedback(i) { local.vfeedback.splice(i, 1); commit(); }
+function submitFreeAnswer(id) {
+  const text = typed(local.drafts[id], "free");
+  if (!text || !byId(id) || questionLocked(byId(id))) return;
+  const d = local.drafts[id];
+  delete d.free; if (!d.thread) delete local.drafts[id];
+  stageAnswer(id, { kind: "text", text });
+}
+function submitThreadNote(id) {
+  const text = typed(local.drafts[id], "thread");
+  if (!text || !byId(id) || questionLocked(byId(id))) return;
+  stageThread(id, text);
+}
+function submitVisualFeedback() {
+  const text = typed(local.drafts.__visual, "thread");
+  if (!text || !hasVisual() || locked()) return;
+  stageFeedback(text);
+}
 function buildActions() {
   const out = [];
   for (const [q, s] of Object.entries(local.staged)) {
@@ -882,11 +912,6 @@ function buildActions() {
     if (s.answer) { const a = { q, type: "answer", kind: s.answer.kind }; if (s.answer.option) a.option = s.answer.option; if (s.answer.options) a.options = s.answer.options; if (s.answer.text) a.text = s.answer.text; out.push(a); }
     for (const t of s.thread || []) out.push({ q, type: "thread", text: t });
   }
-  for (const { id, text } of typedNotes()) {
-    if (id === "__visual") out.push({ type: "visual-feedback", text, subagent: useSubagent() });
-    else out.push({ q: id, type: "thread", text });
-  }
-  for (const id of typedAnswers()) out.push({ q: id, type: "answer", kind: "text", text: typed(local.drafts[id], "free") });
   for (const t of local.vfeedback) out.push({ type: "visual-feedback", text: t, subagent: useSubagent() });
   return out;
 }
@@ -922,19 +947,17 @@ async function post(actions) {
 }
 async function send() {
   const { disabled } = sendState(); if (disabled) return;
-  const draftSnapshot = JSON.parse(JSON.stringify(local.drafts));
   const actions = buildActions();
   const j = await post(actions);
-  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; clearSentDrafts(draftSnapshot); confirmFinish = false; commit(); }
+  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; confirmFinish = false; commit(); }
 }
 // Finish is not staged: confirming ships everything staged plus the finish action in one event, right away.
 async function finishNow() {
   if (sendState(false).disabled || isFinishing()) return;
-  const draftSnapshot = JSON.parse(JSON.stringify(local.drafts));
   const actions = buildActions().concat([visual() ? { type: "finish", subagent: useSubagent() } : { type: "finish" }]);
   const j = await post(actions);
   confirmFinish = false;
-  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; clearSentDrafts(draftSnapshot); commit(); }
+  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; commit(); }
   else render();
 }
 // Visualize is not staged either: the first click (and Regenerate) is a generate request, like Explore deeper.
@@ -1129,11 +1152,6 @@ function renderFinishHome(main) {
   const lv = $("landing-visual"); if (lv) lv.onclick = () => applyMainView("visual", { push: false });
   const sq = $("landing-show-questions"); if (sq) sq.onclick = () => { finishedHome = false; selected = (firstOpen() || {}).id || (qs()[0] || {}).id; render(); };
 }
-function freeDraftHtml(d) {
-  if (!typed(d, "free")) return "";
-  const s = d.free.trim();
-  return `<div class="staged-line draft-free-line">文本草稿：“${esc(s.slice(0, 60))}${s.length > 60 ? "…" : ""}”<span class="draft-hint">发送时自动包含</span></div>`;
-}
 function renderMain() {
   if (mainView === "doc") return;
   const main = $("questions-canvas");
@@ -1170,14 +1188,16 @@ function renderMain() {
   else if (s.reopen) stagedLine = "待发送：重新打开";
   else if (s.answer) stagedLine = s.answer.kind === "accept" ? `待发送：接受推荐 ${esc(keyLabel(s.answer))}` : keysOf(s.answer).length > 1 ? `待发送：选择 ${esc(keyLabel(s.answer))}` : keysOf(s.answer).length ? `待发送：选项 ${esc(keyLabel(s.answer))}` : `待发送文本：“${esc(s.answer.text)}”`;
   if (stagedLine) stagedLine = `<div class="staged-line">${stagedLine}<a href="#" id="clear-staged">撤销</a></div>`;
-  stagedLine += freeDraftHtml(d);
   const pendBits = pend.filter((a) => a.type === "defer" || a.type === "reopen").map((a) => a.type === "defer" ? "暂缓" : "重开");
   if (pendBits.length) stagedLine += `<div class="pending-line"><span class="spin"></span>已发送（${pendBits.join("、")}）· 等待 AI 处理</div>`;
   stagedLine = `<div id="staged-slot">${stagedLine}</div>`;
   const controls = qlk ? (lk && !isApproved() && q.status === "answered" ? `<div class="links"><a href="#" id="reopen">重新讨论此问题</a></div>` : "") : `
       <div class="answer-row">
         <textarea id="free" placeholder="${q.status === "answered" ? "补充说明或修改你的回答…" : (q.options || []).length ? "如果选项都不合适，可直接输入你的答案…" : "输入你的回答…"}">${esc(d.free || "")}</textarea>
-        <div class="draft-hint">输入内容会随「发送」自动提交 · Ctrl/⌘ + Enter 直接发送</div>
+        <div class="submit-row">
+          <div class="draft-hint">点击「提交回答」加入待发送 · Ctrl/⌘ + Enter 提交</div>
+          <button type="button" id="submit-answer" class="submit-btn"${typed(d, "free") ? "" : " disabled"}>提交回答</button>
+        </div>
       </div>
       <div class="links">${isMulti(q) && recKeys(q).length > 1 ? `<a href="#" id="accept-rec">采用推荐组合 ${esc(keyLabel(rec))}</a>` : ""}${isOpen(q) ? `<a href="#" id="defer">暂缓此问题</a>` : `<a href="#" id="reopen">重新打开</a>`}</div>`;
   const exploring = isExploring(q.id);
@@ -1203,15 +1223,12 @@ function renderMain() {
   main.querySelectorAll(".opt:not(.text-answer)").forEach((o) => (o.onclick = (e) => { if (e.target.closest("a")) return; if (isMulti(q)) toggleOption(q, o.dataset.opt); else stageAnswer(q.id, { kind: o.dataset.opt === rec.option ? "accept" : "option", option: o.dataset.opt }); }));
   const ar = $("accept-rec"); if (ar) ar.onclick = (e) => { e.preventDefault(); stageKeys(q, recKeys(q)); };
   const ex = $("explore"); if (ex) ex.onclick = () => explore(q.id);
+  const faBtn = $("submit-answer");
+  if (faBtn) faBtn.onclick = () => submitFreeAnswer(q.id);
   $("free").oninput = (e) => {
     (local.drafts[q.id] = local.drafts[q.id] || {}).free = e.target.value;
-    save(); renderFooter();
-    // Update only the preview line so the textarea is never rebuilt mid-composition (IME).
-    const slot = $("staged-slot"); if (!slot) return;
-    const prev = slot.querySelector(".draft-free-line");
-    const html = freeDraftHtml(local.drafts[q.id]);
-    if (html) { if (prev) prev.outerHTML = html; else slot.insertAdjacentHTML("beforeend", html); }
-    else if (prev) prev.remove();
+    save();
+    if (faBtn) faBtn.disabled = !e.target.value.trim();
   };
   const df = $("defer"); if (df) df.onclick = (e) => { e.preventDefault(); stageDefer(q.id); };
 }
@@ -1250,12 +1267,13 @@ function renderAside() {
   if (isExploring(q.id)) explore += `<div class="explore-wait"><span class="spin"></span> AI 正在整理各方案的优缺点…</div>`;
   aside.innerHTML = `
     <div class="head"><h3>讨论</h3><div class="sub">${esc(q.id).toUpperCase()} · ${esc(q.title)}<span class="count">${thread.length} 条</span></div></div>
-    <div class="msgs">${explore}${msgs || (explore ? "" : `<div class="empty-thread">${lk ? "访谈已完成后此问题为只读记录。" : "还没有讨论。对方案的疑问或补充可以直接写在下面，随下一次发送一起交流。"}</div>`)}</div>
-    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="补充或讨论 ${esc(q.id).toUpperCase()}…">${esc(d.thread || "")}</textarea><div class="draft-hint">输入即加入待发送 · Ctrl/⌘ + Enter 发送</div></div>`}`;
+    <div class="msgs">${explore}${msgs || (explore ? "" : `<div class="empty-thread">${lk ? "访谈已完成后此问题为只读记录。" : "还没有讨论。对方案的疑问或补充可以写在下面，点击「提交讨论」加入待发送。"}</div>`)}</div>
+    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="补充或讨论 ${esc(q.id).toUpperCase()}…">${esc(d.thread || "")}</textarea><div class="submit-row"><div class="draft-hint">点击「提交讨论」加入待发送 · Ctrl/⌘ + Enter 提交</div><button type="button" id="submit-thread" class="submit-btn"${typed(d, "thread") ? "" : " disabled"}>提交讨论</button></div></div>`}`;
   aside.querySelectorAll("[data-rm]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); removeThread(q.id, Number(a.dataset.rm)); }));
   if (lk) return;
-  const tin = $("thread-in");
-  if (tin) tin.oninput = (e) => { (local.drafts[q.id] = local.drafts[q.id] || {}).thread = e.target.value; save(); renderFooter(); };
+  const tin = $("thread-in"), tBtn = $("submit-thread");
+  if (tBtn) tBtn.onclick = () => submitThreadNote(q.id);
+  if (tin) tin.oninput = (e) => { (local.drafts[q.id] = local.drafts[q.id] || {}).thread = e.target.value; save(); if (tBtn) tBtn.disabled = !e.target.value.trim(); };
 }
 function renderFeedback(aside) {
   const v = visual(); const lk = locked(); const d = local.drafts.__visual || {};
@@ -1267,11 +1285,12 @@ function renderFeedback(aside) {
   aside.innerHTML = `
     <div class="head"><h3>可视化反馈</h3><div class="sub">${v.kind === "diagram" ? "架构图" : "原型"} · v${esc(v.version)}<span class="count">${thread.length} 条</span></div></div>
     <div class="msgs">${msgs || `<div class="empty-thread">写下原型或图表需要调整的地方，点击发送后会请求重新绘制。若反馈与已答问题冲突，该问题会被重新打开。</div>`}</div>
-    ${lk ? "" : `<div class="compose"><textarea id="feedback-in" placeholder="对可视化的修改意见…">${esc(d.thread || "")}</textarea><div class="draft-hint">输入即加入待发送 · Ctrl/⌘ + Enter 发送</div></div>`}`;
+    ${lk ? "" : `<div class="compose"><textarea id="feedback-in" placeholder="对可视化的修改意见…">${esc(d.thread || "")}</textarea><div class="submit-row"><div class="draft-hint">点击「提交反馈」加入待发送 · Ctrl/⌘ + Enter 提交</div><button type="button" id="submit-feedback" class="submit-btn"${typed(d, "thread") ? "" : " disabled"}>提交反馈</button></div></div>`}`;
   aside.querySelectorAll("[data-rmf]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); removeFeedback(Number(a.dataset.rmf)); }));
   if (lk) return;
-  const fin = $("feedback-in");
-  if (fin) fin.oninput = (e) => { local.drafts.__visual = local.drafts.__visual || {}; local.drafts.__visual.thread = e.target.value; save(); renderFooter(); };
+  const fin = $("feedback-in"), fBtn = $("submit-feedback");
+  if (fBtn) fBtn.onclick = () => submitVisualFeedback();
+  if (fin) fin.oninput = (e) => { local.drafts.__visual = local.drafts.__visual || {}; local.drafts.__visual.thread = e.target.value; save(); if (fBtn) fBtn.disabled = !e.target.value.trim(); };
 }
 
 function renderFooter() {
@@ -1288,14 +1307,12 @@ function renderFooter() {
     chips.push(`<button type="button" class="staged-chip" data-rm-staged="${esc(id)}" title="从待发送中移除">${esc(id).toUpperCase()} ${esc(bits.join(" "))} ×</button>`);
   }
   if (local.vfeedback.length) chips.push(`<button type="button" class="staged-chip" data-rm-vfb="1" title="清空可视化反馈">可视化反馈 ×${local.vfeedback.length} ×</button>`);
-  for (const { id } of typedNotes()) chips.push(`<button type="button" class="staged-chip" data-rm-draft="thread:${esc(id)}" title="移除这条文字草稿">${id === "__visual" ? "可视化" : esc(id).toUpperCase()} 补充草稿 ×</button>`);
-  for (const id of typedAnswers()) chips.push(`<button type="button" class="staged-chip" data-rm-draft="free:${esc(id)}" title="移除文本回答草稿">${esc(id.toUpperCase())} 文本草稿 ×</button>`);
   const lp = lastPending();
   const sent = !lp ? "" : unheard() ? `<span class="sent">已发送 #${lp.seq} · 排队等待 AI</span>`
     : `<span class="sent"><span class="spin"></span>已发送 #${lp.seq} · 等待 AI 处理</span>`;
   const drafts = anns.filter((a) => a.status === "draft").length;
   const draftChip = drafts ? `<button type="button" class="staged-chip" data-show-anns="1" title="查看右侧草稿批注">批注草稿 ×${drafts}</button>` : "";
-  list.innerHTML = (n ? `<span>待发送 <b>${n}</b> 项</span>${chips.join("")}` : sent || `<span style="color:var(--ink-3)">${locked() ? "评审设计文档：批注、回答追问后确认执行" : "选择选项或输入文字后，统一发送给 AI"}</span>`) + (n && sent ? sent : "") + (draftChip && !n ? `<span style="margin-left:8px">${draftChip}</span>` : "");
+  list.innerHTML = (n ? `<span>待发送 <b>${n}</b> 项</span>${chips.join("")}` : sent || `<span style="color:var(--ink-3)">${locked() ? "评审设计文档：批注、回答追问后确认执行" : "选择选项，或输入后点击「提交」加入待发送"}</span>`) + (n && sent ? sent : "") + (draftChip && !n ? `<span style="margin-left:8px">${draftChip}</span>` : "");
   const fa = $("finish-area");
   fa.hidden = locked() || mainView === "doc";
   if (!fa.hidden) {
@@ -1404,6 +1421,7 @@ function applyMainView(v, { push = false, replace = false } = {}) {
     $("toc-panel").hidden = mainView !== "doc";
     updateDocTab();
   }
+  if (mainView === "doc") scheduleMermaidRender();
 }
 function switchView(v, { push = true } = {}) { applyMainView(v, { push }); }
 function syncViewFromUrl() {
@@ -1469,6 +1487,8 @@ const applyTheme = () => {
 // ================= Unified keyboard handling =================
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    const zf = document.querySelector(".mermaid-fig.mm-full");
+    if (zf) { closeMermaidZoom(zf); return; }
     if (!$("approve-modal").hidden) { closeApproveModal(); return; }
     const mm = $("more-menu"); if (mm && mm.open) { mm.open = false; return; }
     if (document.body.classList.contains("toc-open")) { closeToc(); return; }
@@ -1485,7 +1505,12 @@ document.addEventListener("keydown", (e) => {
   }
   if (!((e.metaKey || e.ctrlKey) && e.key === "Enter")) return;
   e.preventDefault();
-  if (e.target && e.target.matches && e.target.matches("textarea[data-ask-input]")) { sendAskAnswer(e.target.dataset.askInput, e.target.value); return; }
+  if (e.target && e.target.matches) {
+    if (e.target.matches("textarea[data-ask-input]")) { sendAskAnswer(e.target.dataset.askInput, e.target.value); return; }
+    if (e.target.id === "free") { submitFreeAnswer(selected); return; }
+    if (e.target.id === "thread-in") { submitThreadNote(selected); return; }
+    if (e.target.id === "feedback-in") { submitVisualFeedback(); return; }
+  }
   if (mainView === "doc" && !composer.hidden) { saveAnnotation(); return; }
   const sendBtn = $("send");
   if (!sendBtn.hidden && !sendBtn.disabled) { send(); return; }
@@ -2042,6 +2067,7 @@ async function reloadDocInPlace(manual = false) {
 
     content.innerHTML = frag.html || "";
     content.dataset.loaded = "1";
+    scheduleMermaidRender(true);
     $("doc-view").classList.remove("doc-empty");
     reviewDocPathStr = frag.path || reviewDocPathStr;
     loadedMtime = Number(frag.mtimeMs) || loadedMtime || Date.now();
@@ -2118,6 +2144,151 @@ async function syncDocButton() {
   } catch { /* server down */ }
 }
 
+// ---- Mermaid diagrams (offline vendored bundle, lazy loaded only when the doc has diagrams) ----
+let mermaidLibPromise = null;
+let mermaidQueue = Promise.resolve();
+let mermaidIdSeq = 0;
+let mermaidRaf = 0;
+
+function loadMermaid() {
+  if (window.mermaid) return Promise.resolve(window.mermaid);
+  if (mermaidLibPromise) return mermaidLibPromise;
+  mermaidLibPromise = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = withToken("/vendor/mermaid.min.js");
+    s.async = true;
+    s.onload = () => (window.mermaid ? resolve(window.mermaid) : reject(new Error("Mermaid 未正确加载")));
+    s.onerror = () => { mermaidLibPromise = null; reject(new Error("Mermaid 脚本加载失败")); };
+    document.head.appendChild(s);
+  });
+  return mermaidLibPromise;
+}
+
+const isDarkTheme = () => theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+const mermaidThemeKey = () => (isDarkTheme() ? "dark" : "light");
+function mermaidConfig(dark) {
+  const isDark = dark === true || dark === "dark";
+  const base = {
+    startOnLoad: false, securityLevel: "strict", theme: "base",
+    themeVariables: isDark ? {
+      background: "#201c17", primaryColor: "#2a241d", primaryTextColor: "#ece7dd", primaryBorderColor: "#7d7568",
+      secondaryColor: "#1f2b22", tertiaryColor: "#1e1a15", lineColor: "#b3aa9c", nodeBorder: "#7d7568",
+      mainBkg: "#2a241d", clusterBkg: "#1e1a15", clusterBorder: "#4a4238", edgeLabelBackground: "#1e1a15",
+      actorBkg: "#2a241d", actorBorder: "#7d7568", actorTextColor: "#ece7dd", signalColor: "#7fb08d", signalTextColor: "#ece7dd",
+      labelBoxBkgColor: "#1e1a15", labelBoxBorderColor: "#4a4238", labelTextColor: "#ece7dd", loopTextColor: "#ece7dd",
+      noteBkgColor: "#2e2616", noteBorderColor: "#7c5410", noteTextColor: "#f6dcae",
+      activationBkgColor: "#1f2b22", activationBorderColor: "#7fb08d", sequenceNumberColor: "#16130f",
+    } : {
+      background: "#fffefb", primaryColor: "#f7f4ee", primaryTextColor: "#1f1c18", primaryBorderColor: "#625b51",
+      secondaryColor: "#e3eee5", tertiaryColor: "#efebe3", lineColor: "#625b51", nodeBorder: "#625b51",
+      mainBkg: "#ffffff", clusterBkg: "#f7f4ee", clusterBorder: "#e6e0d4", edgeLabelBackground: "#ffffff",
+      actorBkg: "#efebe3", actorBorder: "#625b51", actorTextColor: "#1f1c18", signalColor: "#3d6b4a", signalTextColor: "#1f1c18",
+      labelBoxBkgColor: "#f7f4ee", labelBoxBorderColor: "#9a9285", labelTextColor: "#1f1c18", loopTextColor: "#1f1c18",
+      noteBkgColor: "#f8ecd2", noteBorderColor: "#d4b97a", noteTextColor: "#1f1c18",
+      activationBkgColor: "#e3eee5", activationBorderColor: "#3d6b4a", sequenceNumberColor: "#ffffff",
+    },
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+    fontSize: 14,
+    sequence: { useMaxWidth: false, htmlLabels: false, wrap: true, diagramMarginX: 28, diagramMarginY: 18, actorMargin: 42, messageMargin: 30, boxMargin: 8 },
+    state: { useMaxWidth: false, htmlLabels: false },
+    flowchart: { useMaxWidth: false, htmlLabels: true },
+  };
+  return base;
+}
+
+function figSource(fig) {
+  const c = fig.querySelector(".mermaid-src code");
+  return c ? c.textContent : "";
+}
+function showMermaidError(fig, msg) {
+  const canvas = fig.querySelector(".mermaid-canvas");
+  if (!canvas) return;
+  fig.classList.add("mm-err");
+  canvas.innerHTML = "";
+  const err = document.createElement("div");
+  err.className = "mermaid-errmsg";
+  err.textContent = "该图未能渲染为图形（" + msg + "），已显示 Mermaid 源码；可展开下方源码选中文字批注让 AI 修正。";
+  canvas.appendChild(err);
+  const pre = document.createElement("pre");
+  pre.className = "mermaid-fallback";
+  const code = document.createElement("code");
+  code.className = "language-mermaid";
+  code.textContent = figSource(fig);
+  pre.appendChild(code);
+  canvas.appendChild(pre);
+  scheduleOverlay();
+}
+
+function scheduleMermaidRender() {
+  if (mermaidRaf) return;
+  mermaidRaf = requestAnimationFrame(() => { mermaidRaf = 0; renderMermaidDiagrams(false); });
+}
+
+async function renderMermaidDiagrams(force = false) {
+  if (!content.querySelector(".mermaid-fig")) return;
+  const themeKey = mermaidThemeKey();
+  let mermaid;
+  try { mermaid = await loadMermaid(); }
+  catch (e) { content.querySelectorAll(".mermaid-fig:not(.mm-err)").forEach((fig) => showMermaidError(fig, e.message)); return; }
+
+  const figs = [...content.querySelectorAll(".mermaid-fig")].filter((fig) => force || fig.dataset.mmTheme !== themeKey);
+  for (const fig of figs) {
+    // Serialize renders: mermaid.initialize is global, so overlapping renders with different
+    // themes or diagrams could clobber each other.
+    mermaidQueue = mermaidQueue.then(async () => {
+      if (!fig.isConnected) return;
+      const canvas = fig.querySelector(".mermaid-canvas");
+      if (!canvas) return;
+      const src = figSource(fig);
+      const id = ("mm" + (++mermaidIdSeq) + "_" + Date.now()).replace(/\W/g, "");
+      mermaid.initialize(mermaidConfig(mermaidThemeKey() === "dark"));
+      try {
+        const parsed = await mermaid.parse(src, { suppressErrors: true });
+        if (parsed === false) throw new Error("语法校验未通过");
+        const out = await mermaid.render(id, src);
+        if (!fig.isConnected) return;
+        canvas.innerHTML = out.svg;
+        if (out.bindFunctions) out.bindFunctions(canvas);
+        fig.classList.remove("mm-err");
+        fig.dataset.mmTheme = mermaidThemeKey();
+        scheduleOverlay();
+      } catch (e) {
+        for (const suffix of ["", "d"]) { const stray = document.getElementById(suffix + id); if (stray && stray.parentElement) stray.parentElement.removeChild(stray); }
+        if (fig.isConnected) showMermaidError(fig, e && e.message ? e.message.slice(0, 120) : "语法错误");
+      }
+    }).catch(() => {});
+  }
+  return mermaidQueue.catch(() => {});
+}
+
+function closeMermaidZoom(fig) {
+  fig.classList.remove("mm-full");
+  const btn = fig.querySelector(".mermaid-zoom");
+  if (btn) btn.textContent = "放大";
+}
+
+content.addEventListener("click", (e) => {
+  const zBtn = e.target.closest(".mermaid-zoom");
+  if (zBtn) {
+    e.preventDefault(); e.stopPropagation();
+    const fig = zBtn.closest(".mermaid-fig");
+    if (!fig) return;
+    const open = !fig.classList.contains("mm-full");
+    fig.classList.toggle("mm-full", open);
+    zBtn.textContent = open ? "还原" : "放大";
+    return;
+  }
+  const sBtn = e.target.closest(".mermaid-src-toggle");
+  if (sBtn) {
+    e.preventDefault(); e.stopPropagation();
+    const d = sBtn.closest(".mermaid-fig").querySelector("details.mermaid-src");
+    if (d) d.open = !d.open;
+  }
+});
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+  if (theme === "system") renderMermaidDiagrams(true);
+});
+
 // ---- Table of contents ----
 function buildToc() {
   const heads = [...content.querySelectorAll("h1,h2,h3,h4")];
@@ -2158,11 +2329,6 @@ $("staged-list").addEventListener("click", (e) => {
   if (b.dataset.showAnns) { $("ann-panel").scrollIntoView({ block: "nearest", behavior: "smooth" }); return; }
   if (b.dataset.rmStaged) { clearStaged(b.dataset.rmStaged); return; }
   if (b.dataset.rmVfb) { local.vfeedback = []; commit(); return; }
-  if (b.dataset.rmDraft) {
-    const sep = b.dataset.rmDraft.indexOf(":"), kind = b.dataset.rmDraft.slice(0, sep), id = b.dataset.rmDraft.slice(sep + 1);
-    if (local.drafts[id]) { delete local.drafts[id][kind]; if (!local.drafts[id].free && !local.drafts[id].thread) delete local.drafts[id]; }
-    save(); render();
-  }
 });
 $("visualize").onclick = () => {
   if (hasVisual()) {
@@ -2177,6 +2343,7 @@ $("levels-toggle").onclick = () => { $("terms").classList.remove("show"); $("lev
 $("theme-toggle").onclick = () => {
   theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
   applyTheme();
+  renderMermaidDiagrams(true);
   fetch(withToken("/theme"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ theme }) }).catch(() => {});
 };
 document.addEventListener("click", (e) => {
@@ -2256,6 +2423,7 @@ if (BOOT) {
 buildToc();
 renderReview();
 applyTheme();
+scheduleMermaidRender();
 poll();
 
 </script>
