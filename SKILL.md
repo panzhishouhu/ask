@@ -440,26 +440,63 @@ On a `finish` action, or when the user says finish in the terminal:
    reader with no access to the session, not a transcript or a decision log:
    - a one-paragraph summary (link the visual at `docs/<slug>-visual.html` when there is
      one, see step 3);
-   - **Terms** (each with its Avoid list);
-   - **Background** (the problem in the user's words, plus any verified facts or constraints
+   - `## 术语` (each canonical Chinese term with its definition and Avoid/禁用叫法 list);
+   - `## 背景` (the problem in the user's words, plus any verified facts or constraints
      that shaped the plan);
-   - **Implementation plan** (the main body): organize by **change unit** (a feature, module
+   - `## 实现方案` (the main body): organize by **change unit** (a feature, module
      or interface group being changed, named by what it does — not a flat inventory of
      files). Each change unit names the files/classes it touches, then covers its interface
      examples, code call tree, runtime sequence and/or state machine, data and error
      handling, compatibility/migration notes, and what to test. Concrete enough to start coding;
-   - **Risks**;
-   - **Open questions** (only unresolved items: deferred questions with what would reopen
+   - `## 风险与回滚`;
+   - `## 待确认问题` (only unresolved items: deferred questions with what would reopen
      them, and discussion threads that ended without a decision).
 
-   Do **not** list the interview's decision items: no "Locked decisions" section, no
-   "Routine choices" bullets, no ratings tables, and no rejected options with why each lost.
-   The decisions shape the plan; they are not restated in it. Importance levels and
-   `durable` also stay out of the document. Do not compress: a reader with no access to the
+   Do **not** list the interview's decision items: no "已锁定决策 / Locked decisions"
+   section, no "Routine choices" bullets, no ratings tables, and no rejected options with
+   why each lost. The decisions shape the plan; they are not restated in it. Importance levels
+   and `durable` also stay out of the document. Do not compress: a reader with no access to the
    session must be able to build from it. It is the human-facing deliverable reviewed in the
    browser at `/doc`, so use regular markdown blocks (headings, lists, tables, fenced code,
    `callstack` and `mermaid` fences); the viewer renders them (including Mermaid diagrams
    as SVG offline).
+
+   **Language and formatting rules (语言与排版硬性要求 — apply to the document itself):**
+
+   1. **中文主体，描述文字不要中英结合。** All headings, narrative sentences, bullet
+      items, table prose cells and diagram labels must be written in natural, complete
+      Chinese — never half-English phrases or English words spliced into Chinese sentences.
+      - Section headings are Chinese (`摘要` / `术语` / `背景` / `实现方案` / `风险与回滚` /
+        `待确认问题`), never English headings like `Summary`, `Terms`, `Background`,
+        `Implementation plan`, `Risks`, `Open questions`.
+      - Do not write prose such as "对结果做 fallback"、"走 hybrid 模式"、"状态置为 ready"、
+        "超时返回 timeout" or field-table cells like `body | string`. Write "降级为纯关键词检索"、
+        "采用**混合检索**模式"、"状态变为**就绪**"、"超时后返回" and Chinese table headers/cells
+        (`请求体` / `响应字段` / `路径参数`, types written `字符串` / `数值` / `布尔`).
+      - Exact technical identifiers are the **only** exception and must stay verbatim in
+        inline code or code fences so the plan stays buildable: API paths, JSON field names,
+        class/method names, file paths, config keys, error codes, and `callstack` signatures.
+        Explain them in Chinese around the backticked identifier — never write an English
+        sentence or leave a bare English term untranslated in prose.
+      - **Diagrams must also read in Chinese.** In `sequenceDiagram`, participant display
+        names (`participant S as 检索服务`, not `as SearchService`), message labels, `alt`/`else`/
+        `opt`/`loop` branch titles and notes are Chinese (`alt 号池有余量`, `else 号池已耗尽`,
+        `V--xS: 超时` — never `alt pool has free accounts` or `-->>S: free list`). In
+        `stateDiagram-v2`, state names and transition labels are Chinese
+        (`待处理 --> 索引中: 领取任务`, not `Pending`/`Indexing`/`Success`/`Failed`). Method names
+        may appear only as a short parenthesised reference after the Chinese label when truly
+        needed (`执行检索融合（fuseAndRank）`), never as the whole label.
+
+   2. **枚举类取值与状态一律加粗（`**…**`）。** Enum values, status values, mode names,
+      fixed type options and enum-like error codes must be **bolded** wherever they appear
+      in prose, lists and tables (not merely wrapped in backticks). Use bold Chinese label
+      plus the exact literal in inline code on first definition / field rows — e.g.
+      **混合检索**（`hybrid`）、**未下发**（`0`）—— and refer to them afterwards in prose and
+      in state transition tables with the same bold Chinese label: `**待处理**`、`**索引中**`、
+      `**已完成**`、`**失败**`. State names inside `stateDiagram-v2` and the 当前状态/下一状态
+      columns of its transition table must use the exact same Chinese wording (in the table
+      bolded). Error codes like **40001** are bolded in prose/tables too. Never put `**` inside
+      `json`/`java`/`callstack`/`mermaid` code fences — bold markup belongs to prose and tables.
 
    **Mandatory development-design content (hard rules for every plan that touches code):**
 
@@ -494,7 +531,7 @@ POST /dial-account/import (importDialAccounts(DialImportReq req))  DrResDialAcco
         `[unverified]`. Levels indent by three columns (`└─` glyphs are decorative).
       - Read the target code before writing a chain: every `file:line` and signature
         comes from what you read. Tag an unconfirmed node `[unverified]` and repeat it
-        under Open questions; never invent an existing location. For a brand-new file
+        under 待确认问题; never invent an existing location. For a brand-new file
         that does not exist yet, use its planned path with `:1` and tag `[new]`.
       - Go one level below a changed function when its signature/contract changes or to
         show a newly added branch; do not pad the tree with untouched helpers. A plan
@@ -513,27 +550,27 @@ POST /dial-account/import (importDialAccounts(DialImportReq req))  DrResDialAcco
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as Controller
-    participant S as DialAccountService
-    participant DB as AccountRepository
-    C->>S: importDialAccounts(req)
-    S->>DB: queryAvailable(poolKey)
-    alt pool has free accounts
-        DB-->>S: free list
-        S->>DB: batchAssign(free)
-        S-->>C: ImportResp(assignedCount)
-    else pool exhausted
-        S-->>C: NO_AVAILABLE_ACCOUNT
+    participant C as 拨号账号控制器
+    participant S as 拨号账号服务
+    participant DB as 账号仓储
+    C->>S: 提交导入请求（导入参数）
+    S->>DB: 查询号池可用号码
+    alt 号池有余量
+        DB-->>S: 返回可用号码列表
+        S->>DB: 批量分配号码
+        S-->>C: 返回导入成功条数
+    else 号池已耗尽
+        S-->>C: 返回号池不足错误
     end
 ```
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Pending: 写入记录
-    Pending --> Success: 下发回调成功
-    Pending --> Failed: 下发异常/超时
-    Failed --> Pending: 重试或重置
-    Success --> [*]
+    [*] --> 待下发: 写入记录
+    待下发 --> 下发成功: 下发回调成功
+    待下发 --> 下发失败: 下发异常或超时
+    下发失败 --> 待下发: 重试或人工重置
+    下发成功 --> [*]
 ```
 
       Keep Mermaid syntax clean so it parses: do not put unescaped `"` inside message or
@@ -660,6 +697,9 @@ On a send containing `doc-comments`:
    (recommendation first, then the question, plus options when helpful) and put it in
    `review.questions` via the patch instead of editing that passage. Never drop a comment
    silently: every comment is either applied or tracked by an open review question.
+   Every edited or newly written passage (and any Mermaid label you touch) must keep the
+   document's Chinese-first prose and bolded enum/state conventions — never reintroduce
+   English sentences/labels or unbolded enum values, unless the user explicitly asks for English.
 4. Save the file — write it even when the clear comments needed no textual change, so the
    viewer's freshness check reloads it (or offers the update bar while the user is typing).
    Do not rewrite `finished`, and do not regenerate the whole document unless the comments

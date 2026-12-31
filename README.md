@@ -170,6 +170,14 @@ plan changes code, each change unit must carry three hard requirements:
    (including branch/error/timeout paths) and, whenever status lifecycles change, a
    `stateDiagram-v2` diagram plus a state transition table.
 
+Two writing conventions also apply: **Chinese-first prose without Chinese-English mixing**
+(headings, descriptions, table prose and diagram labels/state names are written in Chinese;
+only exact code identifiers such as API paths, field names and signatures stay verbatim in
+inline code or fences), and **bolded enum values** (`**…**` on enum values, statuses, modes and
+error codes in prose and tables — `**中文名**（\`原值\`）` at first definition, bold Chinese state
+names reused in transition tables and matched in `stateDiagram-v2`). Review-round edits keep
+the same wording and bolding conventions.
+
 Decisions shape the plan but are not restated in it: there is no decision log, no
 ratings table, and no rejected-options section.
 
